@@ -39,23 +39,23 @@ const Account = (() => {
     view = mode;
     gate.hidden = false;
     const email = '<label class="f"><span>Correo</span><input name="email" type="email" autocomplete="username" required></label>';
-    const title = { login: 'Iniciar sesión', info: 'Registrarme', invite: 'Crea tu cuenta', recovery: 'Nueva contraseña', request: 'Recuperar contraseña', unavailable: 'Acceso no disponible' };
+    const title = { login: 'Iniciar sesión', signup: 'Crea tu cuenta', invite: 'Activa tu cuenta', recovery: 'Nueva contraseña', request: 'Recuperar contraseña', unavailable: 'Acceso no disponible' };
     const password = (autocomplete, label) => `<label class="f"><span>${label}</span><input name="password" type="password" autocomplete="${autocomplete}" ${autocomplete === 'new-password' ? 'minlength="8"' : ''} required></label>`;
+    const name = '<label class="f"><span>Nombre o apodo</span><input name="name" maxlength="32" autocomplete="nickname" required></label>';
     const back = '<button type="button" class="account-text" data-account-view="login">Volver a iniciar sesión</button>';
     let body;
     if (mode === 'login') {
       body = `<form>${email}${password('current-password', 'Contraseña')}<button class="btn">Entrar</button></form>
-        <div class="account-actions"><button type="button" class="account-text" data-account-view="info">Registrarme</button>
+        <div class="account-actions"><button type="button" class="account-text" data-account-view="signup">Registrarme</button>
         <button type="button" class="account-text" data-account-view="request">Olvidé mi contraseña</button></div>`;
-    } else if (mode === 'info') {
-      body = `<p>Para registrarte, abre la invitación de Freedom System que recibiste por correo y crea tu contraseña.</p>${back}`;
+    } else if (mode === 'signup') {
+      body = `<form>${name}${email}${password('new-password', 'Contraseña de al menos 8 caracteres')}<button class="btn">Crear cuenta</button></form>${back}`;
     } else if (mode === 'request') {
       body = `<form>${email}<button class="btn">Enviar enlace</button></form>${back}`;
     } else if (mode === 'unavailable') {
       body = '<button type="button" class="btn" data-account-reload>Reintentar</button>';
     } else {
-      const name = mode === 'invite' ? '<label class="f"><span>Nombre o apodo</span><input name="name" maxlength="32" autocomplete="nickname" required></label>' : '';
-      body = `<form>${name}${password('new-password', 'Elige una contraseña de al menos 8 caracteres')}<button class="btn">${mode === 'invite' ? 'Activar mi cuenta' : 'Guardar contraseña'}</button></form><button type="button" class="account-text" data-account-signout>Salir</button>`;
+      body = `<form>${mode === 'invite' ? name : ''}${password('new-password', 'Elige una contraseña de al menos 8 caracteres')}<button class="btn">${mode === 'invite' ? 'Activar mi cuenta' : 'Guardar contraseña'}</button></form><button type="button" class="account-text" data-account-signout>Salir</button>`;
     }
     content.innerHTML = `<p class="eyebrow">Freedom System</p><h1 class="h1">${title[mode]}</h1>${body}<p class="account-message" role="status"></p>`;
     content.querySelector('.account-message').textContent = message;
@@ -83,7 +83,7 @@ const Account = (() => {
       output(null);
       const invalidLink = linkError || linkMode;
       linkMode = '';
-      if (previous || !view) render('login', invalidLink ? 'El enlace no está disponible. Pide una invitación nueva o inicia sesión.' : '');
+      if (previous || !view) render('login', invalidLink ? 'El enlace caducó o dejó de estar disponible.' : '');
     }
   }
 
@@ -121,32 +121,47 @@ const Account = (() => {
     const submit = form.querySelector('button[type=submit], button');
     const mode = view;
     const fields = Object.fromEntries(values);
+    const name = fields.name?.trim();
+    if ((mode === 'signup' || mode === 'invite') && !name) {
+      message.textContent = 'Escribe tu nombre o apodo.';
+      return;
+    }
     submit.disabled = true;
     message.textContent = '';
     try {
       if (mode === 'login') {
         const { error } = await sdk.auth.signInWithPassword({ email: fields.email.trim(), password: fields.password });
         if (error) throw error;
+      } else if (mode === 'signup') {
+        const { data, error } = await sdk.auth.signUp({
+          email: fields.email.trim(),
+          password: fields.password,
+          options: { data: { display_name: name }, emailRedirectTo: appUrl },
+        });
+        if (error) throw error;
+        if (!data.session) {
+          message.textContent = 'Revisa tu correo para confirmar la cuenta. Si ya tienes una cuenta, inicia sesión.';
+        }
       } else if (mode === 'request') {
         const { error } = await sdk.auth.resetPasswordForEmail(fields.email.trim(), { redirectTo: appUrl });
         if (error) throw error;
         message.textContent = 'Si el correo tiene una cuenta activa, recibirá un enlace para cambiar la contraseña.';
       } else {
-        const name = fields.name?.trim();
-        if (mode === 'invite' && !name) {
-          message.textContent = 'Escribe tu nombre o apodo.';
-          return;
-        }
         const { data, error } = await sdk.auth.updateUser({ password: fields.password, ...(name && { data: { display_name: name } }) });
         if (error) throw error;
         setMode(data.user, '');
         handleSession('USER_UPDATED', { ...currentSession, user: data.user });
       }
     } catch (error) {
-      message.textContent = mode === 'login' && error.code === 'invalid_credentials'
-        ? 'Revisa el correo y la contraseña.'
-        : error.code === 'weak_password' ? 'Elige una contraseña más segura.'
-        : 'No se pudo completar la solicitud. Intenta de nuevo.';
+      const messages = {
+        invalid_credentials: 'Revisa el correo y la contraseña.',
+        weak_password: 'Elige una contraseña más segura.',
+        user_already_exists: 'Ya existe una cuenta con ese correo. Puedes iniciar sesión.',
+        email_address_invalid: 'Escribe una dirección de correo válida.',
+        email_address_not_authorized: 'La recuperación por correo aún no está disponible para esta dirección.',
+        over_request_rate_limit: 'Hubo demasiados intentos. Espera un momento y vuelve a intentarlo.',
+      };
+      message.textContent = messages[error.code] || 'No se pudo completar la solicitud. Intenta de nuevo.';
     } finally {
       submit.disabled = false;
     }

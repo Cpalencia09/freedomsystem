@@ -115,17 +115,87 @@ const Sound = (() => {
 window.Sound = Sound;
 
 /* ---------------- Toast / modal ---------------- */
-let toastT;
+let toastT, modalClosed;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600); }
-function openModal(html, onMount) {
+function openModal(html, onMount, onClose) {
+  modalClosed = onClose;
   $('#modal-body').innerHTML = html; $('#modal').hidden = false;
   onMount?.($('#modal-body'));
   setTimeout(() => $('#modal-body').querySelector('input,select,button')?.focus(), 50);
 }
-function closeModal() { $('#modal').hidden = true; $('#modal-body').innerHTML = ''; }
+function closeModal() {
+  const onClose = modalClosed;
+  modalClosed = null;
+  $('#modal').hidden = true;
+  $('#modal-body').innerHTML = '';
+  onClose?.();
+}
 document.addEventListener('click', e => { if (e.target.closest('[data-close]')) closeModal(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#modal').hidden) closeModal(); });
 window.toast = toast;
+
+const installGuideKey = 'fs-hub-install-guide-seen';
+let installGuideSeen = false;
+
+function phonePlatform() {
+  if (/iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return 'ios';
+  if (/Android/i.test(navigator.userAgent) || navigator.userAgentData?.platform === 'Android') return 'android';
+  return null;
+}
+
+function showInstallGuide({ firstVisit = false } = {}) {
+  const platform = phonePlatform();
+  if (firstVisit) {
+    const installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+    if (!platform || installed || installGuideSeen) return false;
+    try { if (localStorage.getItem(installGuideKey)) return false; } catch {}
+    installGuideSeen = true;
+    try { localStorage.setItem(installGuideKey, '1'); } catch {}
+  }
+
+  const opener = document.activeElement;
+  const owner = accountUser;
+  $('#app').inert = true;
+  openModal(`<section class="install-guide">
+    <header><img src="freedom-system-192.png" width="52" height="52" alt="">
+      <div><p class="eyebrow">Freedom System</p><h2 class="h1" id="modal-title">Instala la app en tu teléfono</h2></div>
+    </header>
+    <div class="install-platforms" role="group" aria-label="Tipo de teléfono">
+      <button type="button" class="chip" data-platform="ios" aria-pressed="false">iPhone</button>
+      <button type="button" class="chip" data-platform="android" aria-pressed="false">Android</button>
+    </div>
+    <ol class="install-steps" aria-live="polite"></ol>
+    <div><button class="btn" type="button" data-close>Entendido</button></div>
+  </section>`, root => {
+    const steps = {
+      ios: [
+        'Abre <strong>Freedom System</strong> en <strong>Safari</strong>.',
+        'Pulsa <strong>Compartir</strong>. Si no ves el botón, abre el menú de la página y selecciona <strong>Compartir</strong>.',
+        'Elige <strong>Añadir a pantalla de inicio</strong>. Si aparece <strong>Abrir como app web</strong>, actívalo y pulsa <strong>Añadir</strong>.',
+      ],
+      android: [
+        'Abre <strong>Freedom System</strong> en <strong>Chrome</strong>.',
+        'Pulsa los <strong>tres puntos</strong> junto a la barra de direcciones.',
+        'Elige <strong>Instalar aplicación</strong> o <strong>Añadir a pantalla de inicio</strong> y confirma con <strong>Instalar</strong>.',
+      ],
+    };
+    const buttons = $$('[data-platform]', root);
+    const select = key => {
+      for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.platform === key));
+      $('.install-steps', root).innerHTML = steps[key].map(step => `<li>${step}</li>`).join('');
+    };
+    buttons.forEach(button => button.addEventListener('click', () => select(button.dataset.platform)));
+    select(platform || 'ios');
+  }, () => {
+    if (!appReady || owner !== accountUser) return;
+    $('#app').inert = false;
+    opener?.focus({ preventScroll: true });
+    if (firstVisit && current === 'zen') rerender();
+    setTimeout(() => { if (owner === accountUser) checkPresence(); }, 80);
+  });
+  return true;
+}
 
 function boot() {
   const overlay = $('#boot');
@@ -156,8 +226,9 @@ function boot() {
     if (!reduce && !overlay.classList.contains('portal-opening')) $('#app').classList.add('enter');
     if (overlay.contains(document.activeElement)) $('#view').focus({ preventScroll: true });
     setTimeout(() => { if (overlay.classList.contains('leave')) overlay.hidden = true; }, reduce ? 0 : 420);
+    const guided = showInstallGuide({ firstVisit: true });
     rerender();
-    checkPresence();
+    if (!guided) checkPresence();
   }
 
   function enter() {
@@ -501,9 +572,10 @@ function cuenta() {
   <div class="gym-home"><section class="card gym-home-card"><h2 class="h2">${esc(name || "Sesión activa")}</h2>
   <p>${esc(accountUser.email)}</p><p>Tu asistencia se sincroniza con esta cuenta. El diario y el rango personal se guardan en este navegador.</p>
   ${hasLegacy ? '<div><button class="btn ghost" type="button" id="backup-old-data">Descargar datos de la versión anterior</button></div><p>Puedes importar esa copia en Operaciones → Restaurar.</p>' : ""}
-  <div><button class="btn ghost" type="button" id="account-signout">Cerrar sesión</button></div><p class="account-message" role="status"></p></section></div>`;
+  <div class="quick"><button class="btn ghost" type="button" id="install-help">Cómo instalar la app</button><button class="btn ghost" type="button" id="account-signout">Cerrar sesión</button></div><p class="account-message" role="status"></p></section></div>`;
 }
 bind.cuenta = root => {
+  $("#install-help", root).addEventListener("click", () => showInstallGuide());
   $("#account-signout", root).addEventListener("click", async event => {
     event.target.disabled = true;
     try { await Account.signOut(); }
@@ -818,7 +890,7 @@ function gymEntrance(mood) {
 function zen() {
   const sub = location.hash.split('/')[1];
   if (sub === 'gimnasio') return gymEntrance(location.hash.split('/')[2]);
-  if (appReady && Object.hasOwn(GAMES, sub)) setTimeout(() => launchGame(sub), 30);
+  if (appReady && $('#modal').hidden && Object.hasOwn(GAMES, sub)) setTimeout(() => launchGame(sub), 30);
   const reco = zenMood ? EMOTIONS[zenMood].game : null;
   return `<div class="head"><div><p class="eyebrow">Zona Zen</p><h1 class="h1">Baja <em>revoluciones</em></h1><p class="lead">Juegos cortos, sin presión y sin dinero en juego, pensados para soltar la tensión que deja el mercado. Dile cómo estás y te sugerimos uno.</p></div></div>
   <div class="card" style="margin-bottom:18px"><div class="h2">¿Qué sientes ahora?</div><div class="tri" id="zen-mood" style="margin-top:12px">${Object.keys(EMOTIONS).map(k => `<button class="chip ${zenMood === k ? 'on' : ''}" data-k="${k}">${moodSignal(k)} ${moodLabel(k)}</button>`).join('')}</div>
@@ -875,6 +947,7 @@ function launchGame(id) {
       store.save();toast(gained>0?`Pausa guardada · +${gained} puntos de rango`:'Pausa guardada');
     }
     if (Object.hasOwn(GAMES, location.hash.split('/')[1]) && location.hash.startsWith('#zen/')) history.replaceState(null, '', '#zen');
+    checkPresence();
   }
   $('#g-close', st).onclick = close;
   $('#g-sound', st).onclick = e => { store.d.settings.sound = !store.d.settings.sound; store.save(); e.target.setAttribute('aria-pressed', store.d.settings.sound); syncSoundBtn(); };

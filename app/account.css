@@ -56,3 +56,18 @@ body:has(.account-gate:not([hidden])) .app-update[hidden] { display: none; }
 .presence-dialog p { color: var(--tx2); }
 .presence-dialog .account-message:empty { display: none; }
 .home-account { align-self: center; }
+.install-guide { display: grid; gap: 16px; }
+.install-guide header { display: flex; align-items: center; gap: 13px; }
+.install-guide header img { flex: none; border: 1px solid var(--line2); border-radius: 13px; }
+.install-guide .h1 { margin: 4px 24px 0 0; font-size: clamp(26px, 7vw, 46px); }
+.install-platforms { display: flex; gap: 8px; }
+.install-platforms .chip { min-height: 44px; min-width: 82px; }
+.install-platforms .chip[aria-pressed="true"] {
+  background: var(--g);
+  border-color: var(--g);
+  color: var(--bg);
+}
+.install-steps { display: grid; gap: 10px; padding-inline-start: 24px; margin: 0; color: var(--tx2); }
+.install-steps li { padding-inline-start: 4px; }
+.install-steps li::marker { color: var(--g); font-weight: 700; }
+.install-steps strong { color: var(--tx); }

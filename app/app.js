@@ -1,6 +1,6 @@
 /* =====================================================================
    FREEDOM SYSTEM · TRADING HUB — lógica de la app
-   El diario permanece en este dispositivo. La cuenta y la asistencia usan Supabase.
+   La cuenta, la asistencia y el rango usan Supabase. El diario completo se guarda en este dispositivo.
    ===================================================================== */
 'use strict';
 
@@ -75,7 +75,6 @@ const store = (() => {
     },
     get d() { return data; },
     save() { if (key) try { localStorage.setItem(key, JSON.stringify(data)); } catch { toast('No se pudo guardar en este navegador'); } },
-    reset() { data = { trades: [], emotions: [], zen: [], settings: data.settings, rankProfile: data.rankProfile }; this.save(); },
   };
 })();
 const trades = () => [...store.d.trades].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
@@ -219,10 +218,7 @@ function boot() {
     document.body.classList.remove('booting', 'boot-revealing');
     $('#app').inert = false;
     appReady = true;
-    if (store.d.rankProfile) {
-      Rank.enter(store.d.rankProfile);
-      store.save();
-    }
+    syncRank();
     if (!reduce && !overlay.classList.contains('portal-opening')) $('#app').classList.add('enter');
     if (overlay.contains(document.activeElement)) $('#view').focus({ preventScroll: true });
     setTimeout(() => { if (overlay.classList.contains('leave')) overlay.hidden = true; }, reduce ? 0 : 420);
@@ -432,37 +428,82 @@ function rankBadge(level){
 function rankStreak(days){
   return `${days} ${days===1?'día':'días'} de racha`;
 }
+let rankState = null;
+function syncRank() {
+  const state = rankState;
+  if (!state || !appReady) return Promise.resolve(false);
+  if (state.task) return state.task;
+  const isCurrent = () => state === rankState;
+  const owner = state.owner;
+  const today = Rank.day(Date.now());
+  state.task = (async () => {
+    try {
+      if (state.visitedDay !== today) {
+        await Account.activateRank(owner);
+        if (!isCurrent()) return false;
+        state.visitedDay = today;
+      }
+      const pending = store.d.rankPending ||= [];
+      while (pending.length && isCurrent()) {
+        const record = pending[0];
+        await Account.rankOperation(owner, record);
+        if (!isCurrent()) return false;
+        pending.shift();
+        store.save();
+      }
+      if (!isCurrent()) return false;
+      const progress = await Account.rank(owner);
+      if (!isCurrent()) return false;
+      state.progress = progress;
+      state.error = false;
+      if (current === 'rango' || current === 'inicio') rerender();
+      return true;
+    } catch {
+      if (isCurrent()) {
+        state.error = true;
+        if (current === 'rango' || current === 'inicio') rerender();
+      }
+      return false;
+    }
+  })().then(ok => {
+    state.task = null;
+    if (ok && isCurrent() && store.d.rankPending?.length) return syncRank();
+    return ok;
+  });
+  return state.task;
+}
+function queueRankOperation(id, operation) {
+  (store.d.rankPending ||= []).push({ id, operation });
+  store.save();
+  syncRank();
+}
+const refreshVisibleRank = () => { if (!document.hidden) syncRank(); };
+document.addEventListener('visibilitychange', refreshVisibleRank);
+window.addEventListener('online', refreshVisibleRank);
+
 function rankCard(){
-  const profile=store.d.rankProfile,p=Rank.progress(store.d);
-  return `<section class="card rank-home"><div>${rankBadge(p?.level||Rank.levels[0])}<div><h2 class="h2">${p?esc(profile.name)+' · '+p.level.name:'Tu rango'}</h2>
-    <p>${p?`${p.score} puntos · ${rankStreak(p.streak)}`:'Crea tu perfil para empezar a sumar puntos.'}</p></div></div>
-    <a class="btn ghost" href="#rango">${p?'Ver progreso':'Crear perfil'}</a></section>`;
+  const p=rankState?.progress;
+  return `<section class="card rank-home"><div>${rankBadge(p?.level||Rank.levels[0])}<div><h2 class="h2">${p?esc(accountUser.user_metadata?.display_name || 'Mi rango')+' · '+p.level.name:'Mi rango'}</h2>
+    <p>${p?`${p.score} puntos · ${rankStreak(p.streak)}`:rankState?.error?'Sin conexión con el rango.':'Cargando el progreso de tu cuenta…'}</p></div></div>
+    <a class="btn ghost" href="#rango">Ver progreso</a></section>`;
 }
 function rango(){
-  const profile=store.d.rankProfile,p=Rank.progress(store.d);
+  const p=rankState?.progress;
   const breakdown=p?`<dl class="rank-breakdown">${[['Días activos','visits'],['Constancia','consistency'],['Pausas en juegos','games'],['Diario','journal'],['Bono positivo','positive']].map(([label,key])=>`<div><dt>${label}</dt><dd>+${p.breakdown[key]}</dd></div>`).join('')}</dl>`:'';
-  return `<div class="head"><div><p class="eyebrow">Freedom System</p><h1 class="h1">Mi rango</h1><p class="lead">Clasificación personal · guardada en este navegador</p></div><a class="btn ghost" href="#inicio">Volver a Inicio</a></div>
-  <div class="gym-home">${p?`<section class="card rank-profile" style="--metal:${p.level.color}">${rankBadge(p.level)}<div><p class="eyebrow">${esc(profile.name)}</p><h2>${p.level.name}</h2><p><b>${p.score} puntos</b> · ${rankStreak(p.streak)}</p>
+  return `<div class="head"><div><p class="eyebrow">Freedom System</p><h1 class="h1">Mi rango</h1><p class="lead">Progreso personal de tu cuenta</p></div><a class="btn ghost" href="#inicio">Volver a Inicio</a></div>
+  <div class="gym-home">${p?`<section class="card rank-profile" style="--metal:${p.level.color}">${rankBadge(p.level)}<div><p class="eyebrow">${esc(accountUser.user_metadata?.display_name || 'Tu cuenta')}</p><h2>${p.level.name}</h2><p><b>${p.score} puntos</b> · ${rankStreak(p.streak)}</p>
     ${p.next?`<progress value="${p.score-p.level.min}" max="${p.next.min-p.level.min}" aria-label="Progreso al rango ${p.next.name}"></progress><p>Te faltan ${p.next.min-p.score} puntos para ${p.next.name}.</p>`:'<p>Alcanzaste el rango más alto.</p>'}</div>${breakdown}</section>`:
-  `<form id="rank-signup" class="card gym-home-card"><h2 class="h2">Crea tu perfil local</h2><label class="f"><span>Nombre o apodo</span><input name="name" maxlength="32" required autocomplete="nickname"></label><div><button class="btn">Activar mi progreso</button></div><p id="rank-error" role="alert"></p></form>`}
+  `<section class="card gym-home-card"><p role="status">${rankState?.error?'No se pudo cargar tu rango.':'Cargando tu rango…'}</p></section>`}
+  ${rankState?.error?`<div><button class="btn ghost" type="button" id="rank-retry">Actualizar rango</button></div>`:''}
   <section class="card gym-home-card"><h2 class="h2">Rangos</h2><div class="rank-levels">${Rank.levels.map((level,i)=>`<div class="rank-tier ${p?.index===i?'rank-current':''}" style="--metal:${level.color}">${rankBadge(level)}<strong>${level.name}</strong><small>${level.min} pts${p?.index===i?' · Tu rango':''}</small></div>`).join('')}</div></section>
   <section class="card gym-home-card"><h2 class="h2">Cómo sumas puntos</h2><ul class="rank-rules">
     <li><b>Entrada diaria:</b> +10 la primera vez que pulsas para empezar. Cada 7 días seguidos suma +25.</li>
     <li><b>Pausa en un juego:</b> +15 al jugar al menos 20 segundos y pulsar Terminar. Suma +5 si el juego corresponde a la emoción elegida. Hasta 3 juegos distintos al día.</li>
     <li><b>Diario:</b> +5 por operación nueva, sea ganancia o pérdida, hasta 3 al día. Un registro positivo añade un bono fijo de +5 por día.</li></ul>
-    <p>Los puntos empiezan al crear el perfil. Los límites diarios se calculan en hora de Caracas. El registro es manual y el rango se calcula en este dispositivo.</p></section></div>`;
+    <p>Los límites diarios se calculan en hora de Caracas. Al iniciar sesión en otro dispositivo verás el mismo rango.</p></section></div>`;
 }
 bind.rango = root => {
-  $('#rank-signup',root)?.addEventListener('submit',event=>{
-    event.preventDefault();
-    const name=new FormData(event.target).get('name').trim();
-    if(!name){$('#rank-error',root).textContent='Escribe un nombre o apodo.';return;}
-    if(store.d.rankProfile)return;
-    const now=Date.now();
-    store.d.rankProfile={name,created:now,days:[]};
-    Rank.enter(store.d.rankProfile,now);
-    store.save();rerender();$('#view').focus();toast('Perfil creado · +10 puntos');
-  });
+  $('#rank-retry',root)?.addEventListener('click',syncRank);
 };
 
 let presence = null, presencePending = false, presenceBusy = false, presenceAttemptDay = "";
@@ -570,9 +611,9 @@ function cuenta() {
   const hasLegacy = legacy.trades?.length || legacy.emotions?.length || legacy.zen?.length || legacy.rankProfile;
   return `<div class="head"><div><p class="eyebrow">Freedom System</p><h1 class="h1">Mi cuenta</h1></div><a class="btn ghost" href="#inicio">Volver a Inicio</a></div>
   <div class="gym-home"><section class="card gym-home-card"><h2 class="h2">${esc(name || "Sesión activa")}</h2>
-  <p>${esc(accountUser.email)}</p><p>Tu asistencia se sincroniza con esta cuenta. El diario y el rango personal se guardan en este navegador.</p>
+  <p>${esc(accountUser.email)}</p><p>Tu asistencia y tu rango se sincronizan con esta cuenta. El diario completo se guarda en este navegador.</p>
   ${hasLegacy ? '<div><button class="btn ghost" type="button" id="backup-old-data">Descargar datos de la versión anterior</button></div><p>Puedes importar esa copia en Operaciones → Restaurar.</p>' : ""}
-  <div class="quick"><button class="btn ghost" type="button" id="install-help">Cómo instalar la app</button><button class="btn ghost" type="button" id="account-signout">Cerrar sesión</button></div><p class="account-message" role="status"></p></section></div>`;
+  <div class="quick"><a class="btn ghost" href="#rango">Mi rango</a><button class="btn ghost" type="button" id="install-help">Cómo instalar la app</button><button class="btn ghost" type="button" id="account-signout">Cerrar sesión</button></div><p class="account-message" role="status"></p></section></div>`;
 }
 bind.cuenta = root => {
   $("#install-help", root).addEventListener("click", () => showInstallGuide());
@@ -643,13 +684,13 @@ function openTradeForm(t) {
       };
       rec.r = rec.stop != null && rec.entry != null && rec.stop !== rec.entry ? rec.pnl / (Math.abs(rec.entry - rec.stop) * (rec.qty || 1) * (rec.mult || 1)) : null;
       const i = store.d.trades.findIndex(x => x.id === rec.id);
-      if(i>=0&&store.d.trades[i].rankAt)rec.rankAt=store.d.trades[i].rankAt;
-      else if(i<0&&store.d.rankProfile)rec.rankAt=Date.now();
-      const before=Rank.progress(store.d)?.score||0;
+      rec.rankTracked = i < 0 || store.d.trades[i].rankTracked === true;
       i >= 0 ? (store.d.trades[i] = rec) : store.d.trades.push(rec);
-      const gained=(Rank.progress(store.d)?.score||0)-before;
+      if (rec.rankTracked) {
+        const { date, time, symbol, side, pnl } = rec;
+        queueRankOperation(rec.id, { date, time, symbol, side, pnl });
+      }
       store.save(); closeModal(); rerender();
-      if(gained>0)toast(`Operación guardada · +${gained} puntos de rango`);
       Sound.chime(rec.pnl >= 0 ? 659.25 : 392);
       toast(rec.pnl >= 0 ? `✅ ${rec.symbol} ${money(rec.pnl)} registrada` : `Registrada ${rec.symbol} ${money(rec.pnl)}. Respira: una operación no define tu sistema.`);
       if (rec.pnl < 0 && ['ira', 'frustracion', 'ansiedad', 'miedo', 'fomo'].includes(rec.emoAfter))
@@ -693,7 +734,16 @@ bind.operaciones = root => {
   $('#seg-side', root)?.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { filter.side = b.dataset.k; rerender(); } });
   $('tbody', root)?.addEventListener('click', e => {
     const del = e.target.closest('[data-del]');
-    if (del) { e.stopPropagation(); if (confirm('¿Borrar esta operación? No se puede deshacer.')) { store.d.trades = store.d.trades.filter(t => t.id !== del.dataset.del); store.save(); rerender(); toast('Operación borrada'); } return; }
+    if (del) {
+      e.stopPropagation();
+      const trade = store.d.trades.find(t => t.id === del.dataset.del);
+      if (trade && confirm('¿Borrar esta operación? No se puede deshacer.')) {
+        store.d.trades = store.d.trades.filter(t => t.id !== trade.id);
+        if (trade.rankTracked) queueRankOperation(trade.id, null);
+        store.save(); rerender(); toast('Operación borrada');
+      }
+      return;
+    }
     const tr = e.target.closest('tr[data-id]'); if (tr) openTradeForm(store.d.trades.find(t => t.id === tr.dataset.id));
   });
   $('[data-act=restore]', root)?.addEventListener('change', e => {
@@ -701,7 +751,6 @@ bind.operaciones = root => {
     const owner = accountUser;
     file.text().then(txt => { if (owner !== accountUser) return; const d = JSON.parse(txt); if (!Array.isArray(d.trades)) throw 0;
       Object.assign(store.d, { trades: d.trades, emotions: d.emotions || [], zen: d.zen || [] });
-      if(d.rankProfile&&typeof d.rankProfile.name==='string'&&Number.isFinite(d.rankProfile.created)&&Math.abs(d.rankProfile.created)<=8.64e15&&Array.isArray(d.rankProfile.days))store.d.rankProfile=d.rankProfile;
       store.save(); rerender(); toast('Copia restaurada'); })
       .catch(() => toast('Ese archivo no es una copia válida'));
   });
@@ -914,6 +963,11 @@ function launchGame(id) {
   const mood = (routePart === 'gimnasio' ? routeMood : zenMood) ||
     (Number.isFinite(latest?.ts) && Math.abs(latest.ts)<=8.64e15 && Rank.day(latest.ts) === Rank.day(t0) ? latest.emo : null);
   const suggested = !!(mood && Object.hasOwn(EMOTIONS,mood) && (EMOTIONS[mood].game === id || g.for.includes(mood)));
+  const state = rankState;
+  const session = syncRank().then(ok => {
+    if (ok && state === rankState) return Account.startRankGame(state.owner, id, suggested ? mood : null);
+    return null;
+  }).catch(() => null);
   const st = document.createElement('div'); st.className = 'stage';
   st.innerHTML = `<div class="stage-top"><span style="font-size:26px">${g.icon}</span><h2>${g.name}</h2><div class="meta"><span id="g-meta"></span>
     <button class="chip" id="g-sound" aria-pressed="${Sound.on}">♪</button><button class="btn sm ghost" id="g-close">Terminar ✕</button></div></div><div class="stage-body" id="g-body"></div>`;
@@ -941,10 +995,9 @@ function launchGame(id) {
     cleanup(); st.remove(); document.body.style.overflow = ''; activeGame = null;
     const sec = Math.round((Date.now() - t0) / 1000);
     if (appReady && sec >= 20) {
-      const before=Rank.progress(store.d)?.score||0;
-      store.d.zen.push({ts:Date.now(),game:id,sec,rankEligible:Boolean(store.d.rankProfile)&&activeMs>=20000,suggested});
-      const gained=(Rank.progress(store.d)?.score||0)-before;
-      store.save();toast(gained>0?`Pausa guardada · +${gained} puntos de rango`:'Pausa guardada');
+      store.d.zen.push({ts:Date.now(),game:id,sec});
+      store.save();toast('Pausa guardada');
+      if (activeMs >= 20000) finishRankGame(state, session);
     }
     if (Object.hasOwn(GAMES, location.hash.split('/')[1]) && location.hash.startsWith('#zen/')) history.replaceState(null, '', '#zen');
     checkPresence();
@@ -952,6 +1005,22 @@ function launchGame(id) {
   $('#g-close', st).onclick = close;
   $('#g-sound', st).onclick = e => { store.d.settings.sound = !store.d.settings.sound; store.save(); e.target.setAttribute('aria-pressed', store.d.settings.sound); syncSoundBtn(); };
   st.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+}
+
+async function finishRankGame(state, pendingSession) {
+  try {
+    const id = await pendingSession;
+    if (!id || state !== rankState) return;
+    let finished = await Account.finishRankGame(id);
+    if (!finished) {
+      await new Promise(resolve => setTimeout(resolve, 2500));
+      if (state !== rankState) return;
+      finished = await Account.finishRankGame(id);
+    }
+    if (finished && state === rankState) syncRank();
+  } catch {
+    if (state === rankState) toast('Pausa guardada. No se pudieron sincronizar los puntos.');
+  }
 }
 
 /* ---------------- Acciones globales ---------------- */
@@ -1035,6 +1104,7 @@ Account.start(user => {
   closeModal();
   activeGame?.close();
   accountUser = user;
+  rankState = user ? { owner: user.id } : null;
   presence = null;
   presencePending = false;
   presenceBusy = false;

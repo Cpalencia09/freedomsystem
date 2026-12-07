@@ -179,5 +179,32 @@ const Account = (() => {
       if (error) throw error;
       return data;
     },
+    async activateRank(ownerId) {
+      const { error } = await sdk.rpc('activate_trader_rank', { owner_id: ownerId }).abortSignal(AbortSignal.timeout(10000));
+      if (error) throw error;
+    },
+    async rank(ownerId) {
+      const { data, error } = await sdk.from('trader_progress').select('score,streak,visits,consistency,games,journal,positive')
+        .eq('user_id', ownerId).single().abortSignal(AbortSignal.timeout(10000));
+      if (error) throw error;
+      return Rank.progress(data);
+    },
+    async rankOperation(ownerId, record) {
+      const { error } = await sdk.rpc('sync_rank_operation', {
+        owner_id: ownerId, operation_id: record.id, operation: record.operation,
+      }).abortSignal(AbortSignal.timeout(10000));
+      if (error) throw error;
+    },
+    async startRankGame(ownerId, game, emotion) {
+      const { data, error } = await sdk.from('trader_game_sessions').insert({ user_id: ownerId, game, emotion })
+        .select('id').single().abortSignal(AbortSignal.timeout(10000));
+      if (error) throw error;
+      return data.id;
+    },
+    async finishRankGame(sessionId) {
+      const { data, error } = await sdk.rpc('finish_trader_game', { session_id: sessionId }).abortSignal(AbortSignal.timeout(10000));
+      if (error) throw error;
+      return data;
+    },
   };
 })();

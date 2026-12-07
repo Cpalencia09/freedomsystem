@@ -125,4 +125,5 @@ configura el correo transaccional del proyecto.
 
 Las migraciones de la base están en `_supabase/migrations/`. La función `daily_presence`
 registra la asistencia con hora de Caracas y calcula la racha y los puntos por cuenta.
-El diario, las emociones, las pausas y el rango personal siguen guardándose en el navegador.
+El rango se activa con la cuenta y usa las visitas, pausas y operaciones puntuables en Supabase.
+El diario completo, las emociones y el historial de pausas se guardan en el navegador.

@@ -81,9 +81,17 @@ const trades = () => [...store.d.trades].sort((a, b) => (a.date + a.time).locale
 
 /* ---------------- Sonido (Web Audio, sin archivos) ---------------- */
 const Sound = (() => {
-  let ctx;
+  let ctx, ambience, resuming;
   const ac = () => (ctx ||= new (window.AudioContext || window.webkitAudioContext)());
   const on = () => store.d.settings.sound;
+  function resumeMenu(create = false) {
+    if (!on() || (!create && !ctx) || resuming) return;
+    try {
+      const context = ac();
+      if (context.state === 'running') return;
+      resuming = context.resume().then(syncMenuSound).catch(() => {}).finally(() => { resuming = null; });
+    } catch { /* El menú sigue disponible cuando el navegador no admite audio. */ }
+  }
   function tone(freq, t0, dur, { type = 'sine', vol = .15, attack = .02 } = {}) {
     const c = ac(), o = c.createOscillator(), g = c.createGain();
     o.type = type; o.frequency.value = freq;
@@ -93,6 +101,13 @@ const Sound = (() => {
     o.connect(g).connect(c.destination); o.start(c.currentTime + t0); o.stop(c.currentTime + t0 + dur + .05);
   }
   return {
+    resumeMenu,
+    menu(play, immediate = false) {
+      if (!play) { ambience?.stop(immediate); return; }
+      if (ctx?.state !== 'running') return;
+      ambience ||= createMenuAmbience(ctx);
+      ambience.play();
+    },
     pop() { if (!on()) return; const c = ac(); c.resume();
       const len = .06, buf = c.createBuffer(1, c.sampleRate * len, c.sampleRate), d = buf.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 4);
@@ -119,6 +134,7 @@ function toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.ad
 function openModal(html, onMount, onClose) {
   modalClosed = onClose;
   $('#modal-body').innerHTML = html; $('#modal').hidden = false;
+  syncMenuSound();
   onMount?.($('#modal-body'));
   setTimeout(() => $('#modal-body').querySelector('input,select,button')?.focus(), 50);
 }
@@ -128,6 +144,7 @@ function closeModal() {
   $('#modal').hidden = true;
   $('#modal-body').innerHTML = '';
   onClose?.();
+  syncMenuSound();
 }
 document.addEventListener('click', e => { if (e.target.closest('[data-close]')) closeModal(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#modal').hidden) closeModal(); });
@@ -230,6 +247,7 @@ function boot() {
   function enter() {
     if (started) return;
     started = true;
+    Sound.resumeMenu(true);
     if (reduce) { leave(); return; }
     overlay.classList.add('portal-opening');
     document.body.classList.add('boot-revealing');
@@ -361,6 +379,7 @@ function route() {
   const main = $('#view'); main.innerHTML = views[current]();
   main.querySelectorAll('.card').forEach((c, i) => c.style.setProperty('--i', i));
   bind[current]?.(main);
+  syncSoundBtn();
   window.scrollTo({ top: 0 });
 }
 const bind = {};
@@ -408,7 +427,7 @@ function inicio() {
       <p>Haz una pausa y elige un juego según cómo te sientes.</p>
       <a class="btn" href="#zen/gimnasio">Entrar al gimnasio</a></div>
     </section>
-    <div class="gym-section-title home-account"><a class="chip" href="#cuenta">Mi cuenta</a></div>
+    <div class="gym-section-title home-account"><a class="chip" href="#cuenta">Mi cuenta</a><button class="chip" type="button" data-sound-toggle aria-label="Sonido de la app" aria-pressed="true">♪ Sonido</button></div>
     ${rankCard()}
     <div class="gym-home-grid">
       <section class="card gym-home-card"><h2 class="h2">Asistencia diaria</h2>
@@ -970,7 +989,7 @@ function launchGame(id) {
   }).catch(() => null);
   const st = document.createElement('div'); st.className = 'stage';
   st.innerHTML = `<div class="stage-top"><span style="font-size:26px">${g.icon}</span><h2>${g.name}</h2><div class="meta"><span id="g-meta"></span>
-    <button class="chip" id="g-sound" aria-pressed="${Sound.on}">♪</button><button class="btn sm ghost" id="g-close">Terminar ✕</button></div></div><div class="stage-body" id="g-body"></div>`;
+    <button class="chip" type="button" data-sound-toggle data-sound-icon aria-label="Sonido de la app" aria-pressed="${Sound.on}">♪</button><button class="btn sm ghost" id="g-close">Terminar ✕</button></div></div><div class="stage-body" id="g-body"></div>`;
   document.body.appendChild(st); document.body.style.overflow = 'hidden';
   const meta = txt => ($('#g-meta', st).textContent = txt);
   const body = $('#g-body', st);
@@ -989,6 +1008,7 @@ function launchGame(id) {
   },eventOptions);
   document.addEventListener('visibilitychange',updatePlayTime,eventOptions);
   activeGame = { close };
+  syncSoundBtn();
   function close() {
     updatePlayTime();
     progressEvents.abort();
@@ -1001,9 +1021,9 @@ function launchGame(id) {
     }
     if (Object.hasOwn(GAMES, location.hash.split('/')[1]) && location.hash.startsWith('#zen/')) history.replaceState(null, '', '#zen');
     checkPresence();
+    syncMenuSound();
   }
   $('#g-close', st).onclick = close;
-  $('#g-sound', st).onclick = e => { store.d.settings.sound = !store.d.settings.sound; store.save(); e.target.setAttribute('aria-pressed', store.d.settings.sound); syncSoundBtn(); };
   st.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
 }
 
@@ -1039,8 +1059,32 @@ function exportCSV() {
   const rows = trades().map(t => cols.map(c => { const v = t[c] ?? ''; return /[",;\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : v; }).join(','));
   download(`operaciones-${todayISO()}.csv`, '﻿' + [cols.join(','), ...rows].join('\n'), 'text/csv');
 }
-function syncSoundBtn() { const b = $('#btn-sound'); b.setAttribute('aria-pressed', store.d.settings.sound); b.textContent = store.d.settings.sound ? '♪ Sonido' : '♪ Silencio'; }
-$('#btn-sound').addEventListener('click', () => { store.d.settings.sound = !store.d.settings.sound; store.save(); syncSoundBtn(); });
+let menuPageHidden = false;
+function syncMenuSound() {
+  const hidden = menuPageHidden || document.hidden;
+  Sound.menu(appReady && !hidden && Sound.on && !activeGame && $('#modal').hidden, hidden || !appReady);
+}
+function syncSoundBtn() {
+  for (const button of $$('[data-sound-toggle]')) {
+    button.setAttribute('aria-pressed', String(Sound.on));
+    button.textContent = button.hasAttribute('data-sound-icon') ? (Sound.on ? '♪' : '♪̸') : (Sound.on ? '♪ Sonido' : '♪ Silencio');
+  }
+  syncMenuSound();
+}
+document.addEventListener('click', event => {
+  if (!appReady || !event.target.closest('[data-sound-toggle]')) return;
+  store.d.settings.sound = !Sound.on;
+  store.save();
+  Sound.resumeMenu(true);
+  syncSoundBtn();
+});
+function resumeMenuOnReturn() {
+  if (appReady && !document.hidden) Sound.resumeMenu();
+  syncMenuSound();
+}
+document.addEventListener('visibilitychange', resumeMenuOnReturn);
+window.addEventListener('pagehide', () => { menuPageHidden = true; syncMenuSound(); });
+window.addEventListener('pageshow', () => { menuPageHidden = false; resumeMenuOnReturn(); });
 
 /* ---------------- Datos de ejemplo ---------------- */
 function legacyExamples(anchor) {

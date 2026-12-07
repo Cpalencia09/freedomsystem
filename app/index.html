@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#101616">
 <meta name="robots" content="noindex, nofollow">
 <!-- Cambia app-release al publicar una versión nueva y la versión de cada recurso editado. -->
-<meta name="app-release" content="2026-12-06.1">
+<meta name="app-release" content="2026-12-06.2">
 <title>Freedom System · Trading Hub</title>
 <meta name="description" content="Diario de operaciones, análisis de rendimiento, registro emocional y zona zen para la comunidad Freedom System.">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
@@ -17,12 +17,13 @@
 <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="app.css?v=5">
 <link rel="stylesheet" href="gym-home.css?v=10">
-<link rel="stylesheet" href="boot-portal.css?v=5">
+<link rel="stylesheet" href="boot-portal.css?v=6">
+<link rel="stylesheet" href="account.css?v=1">
 </head>
 <body class="booting">
 
 <!-- ============ ARRANQUE (inspirado en el encendido de una consola portátil) ============ -->
-<div id="boot" role="dialog" aria-label="Inicio de Freedom System">
+<div id="boot" role="dialog" aria-label="Inicio de Freedom System" hidden>
   <div class="portal-cloud" aria-hidden="true"></div>
   <div class="portal-orb" aria-hidden="true">
     <div class="portal-stars"></div>
@@ -43,7 +44,13 @@
 </div>
 
 <!-- ============ APP ============ -->
-<div class="app" id="app">
+<main id="account-gate" class="account-gate">
+  <section class="card account-panel">
+    <img src="halcon.png" width="64" height="64" alt="">
+    <div id="account-content"><h1 class="h1">Freedom System</h1><p role="status">Comprobando tu sesión…</p></div>
+  </section>
+</main>
+<div class="app" id="app" hidden>
   <aside class="rail">
     <a class="brand" href="#inicio">
       <img src="halcon.png" alt="">
@@ -58,7 +65,7 @@
     </nav>
     <div class="rail-foot">
       <button class="chip" id="btn-sound" type="button" aria-pressed="true">♪ Sonido</button>
-      <small>Datos guardados en este dispositivo</small>
+      <a class="chip" href="#cuenta">Mi cuenta</a>
     </div>
   </aside>
 
@@ -82,7 +89,9 @@
 <script src="games.js?v=3"></script>
 <script src="gym-games.js?v=3"></script>
 <script src="rank.js?v=1"></script>
-<script src="app.js?v=13"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js" integrity="sha384-52qrr4g2otI6DO3GY9aVkrMvpcIQmZsUFXzMF3SqV/x7cWDxfdXmNBaNj1lio1MV" crossorigin="anonymous" defer></script>
+<script src="account.js?v=1" defer></script>
+<script src="app.js?v=14" defer></script>
 <script src="updates.js?v=1" defer></script>
 </body>
 </html>

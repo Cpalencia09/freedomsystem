@@ -117,3 +117,12 @@ Cada push a `main` reconstruye el sitio automáticamente.
 El Trading Hub se publica desde `app/` en [freedomsystem.net/app/](https://freedomsystem.net/app/).
 Publica los cambios de la app en esa carpeta e incrementa `app-release` en `app/index.html`
 y la versión de los recursos que cambien. La app instalada conserva la misma dirección.
+
+El acceso al Trading Hub usa Supabase Auth con registro por invitación. El dominio oficial
+es la URL del sitio en Auth y el registro público está desactivado. Para entregar
+invitaciones y recuperación de contraseña a usuarios externos, configura el correo
+transaccional del proyecto.
+
+Las migraciones de la base están en `_supabase/migrations/`. La función `daily_presence`
+registra la asistencia con hora de Caracas y calcula la racha y los puntos por cuenta.
+El diario, las emociones, las pausas y el rango personal siguen guardándose en el navegador.

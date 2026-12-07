@@ -48,19 +48,19 @@
 
 /* The edge and the opening share the same radius so the panel stays beneath the ring. */
 body.booting.boot-revealing .app{opacity:1;transition:none}
-#boot.portal-opening{background:transparent;animation:fs-open-iris .98s cubic-bezier(.46,.03,.34,1) 1.16s both,fs-ring-spin .7s linear .64s infinite}
+#boot.portal-opening{background:transparent;animation:fs-open-iris 1.32s cubic-bezier(.46,.03,.34,1) 2.38s both,fs-ring-spin .63s linear .64s infinite}
 .portal-opening .portal-cloud{inset:0;opacity:1;animation:none;
   mask-image:radial-gradient(circle,transparent calc(var(--iris-radius) - 1px),#000 calc(var(--iris-radius) + 1px))}
 .portal-edge{position:absolute;inset:0;pointer-events:none;opacity:0;display:none}
-.portal-opening .portal-edge{display:block;animation:fs-edge-fade .98s ease 1.16s both;
+.portal-opening .portal-edge{display:block;animation:fs-edge-fade 1.32s ease 2.38s both;
   background:conic-gradient(from var(--edge-turn),var(--tx) 0deg,var(--g) 9deg,#82d6b166 52deg,#82d6b128 110deg,#82d6b128 345deg,var(--g) 355deg,var(--tx) 360deg);
   mask-image:radial-gradient(circle,transparent calc(var(--iris-radius) - 4px),#000 calc(var(--iris-radius) - 1px),#000 calc(var(--iris-radius) + 1px),transparent calc(var(--iris-radius) + 6px))}
-.portal-opening .portal-ring{animation:fs-ring-life 1.39s ease both}
+.portal-opening .portal-ring{animation:fs-ring-life 2.76s ease both}
 .portal-opening .portal-ring::after{content:"";position:absolute;inset:-3px;border-radius:50%;
   background:conic-gradient(from var(--edge-turn),var(--tx) 0deg,var(--g) 10deg,#82d6b155 45deg,transparent 91deg,transparent 347deg,var(--g) 356deg,var(--tx) 360deg);
   mask-image:radial-gradient(farthest-side,transparent calc(100% - 6px),#000 calc(100% - 4px),#000 calc(100% - 1px),transparent);
   animation:fs-spin-appear .22s ease .64s both}
-.portal-opening .portal-stars{animation:fs-stars 1.36s ease both}
+.portal-opening .portal-stars{animation:fs-stars 2.72s ease both}
 @keyframes fs-open-iris{0%{--iris-radius:0px}22%{--iris-radius:clamp(60px,18vmin,160px)}100%{--iris-radius:76vmax}}
 @keyframes fs-ring-spin{from{--edge-turn:-135deg}to{--edge-turn:225deg}}
 @keyframes fs-spin-appear{from{opacity:0}to{opacity:1}}

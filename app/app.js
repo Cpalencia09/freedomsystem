@@ -1,6 +1,6 @@
 /* =====================================================================
    FREEDOM SYSTEM · TRADING HUB — lógica de la app
-   Todo se guarda en localStorage de este dispositivo (sin servidor).
+   El diario permanece en este dispositivo. La cuenta y la asistencia usan Supabase.
    ===================================================================== */
 'use strict';
 
@@ -60,15 +60,22 @@ const DEFAULT_SETUPS = ['Ruptura', 'Pullback', 'Reversión', 'Rango', 'Tendencia
 
 /* ---------------- Almacenamiento ---------------- */
 const KEY = 'fs-hub-v1';
+let accountUser = null, appReady = false, stopBoot = null;
+function readLocalData(key) {
+  try { return JSON.parse(localStorage.getItem(key)) || {}; } catch { return {}; }
+}
 const store = (() => {
-  let data;
-  try { data = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { data = {}; }
-  data.trades ||= []; data.emotions ||= []; data.zen ||= []; data.settings ||= { sound: true, name: '' };
-  if (!Array.isArray(data.attendance)) data.attendance = [];
+  let key, data;
   return {
+    use(user) {
+      key = user ? KEY + ':' + user.id : null;
+      data = key ? readLocalData(key) : {};
+      data.trades ||= []; data.emotions ||= []; data.zen ||= [];
+      data.settings ||= { sound: true, name: '' };
+    },
     get d() { return data; },
-    save() { try { localStorage.setItem(KEY, JSON.stringify(data)); } catch { toast('No se pudo guardar en este navegador'); } },
-    reset() { data = { trades: [], emotions: [], zen: [], attendance: data.attendance, settings: data.settings, rankProfile: data.rankProfile }; this.save(); },
+    save() { if (key) try { localStorage.setItem(key, JSON.stringify(data)); } catch { toast('No se pudo guardar en este navegador'); } },
+    reset() { data = { trades: [], emotions: [], zen: [], settings: data.settings, rankProfile: data.rankProfile }; this.save(); },
   };
 })();
 const trades = () => [...store.d.trades].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
@@ -126,20 +133,31 @@ function boot() {
   const controller = new AbortController();
   const options = { signal: controller.signal };
   let started = false;
+  overlay.hidden = false;
+  overlay.classList.remove('leave', 'portal-opening');
+  document.body.classList.add('booting');
+
+  function stop() {
+    controller.abort();
+    overlay.hidden = true;
+    document.body.classList.remove('booting', 'boot-revealing');
+  }
 
   function leave() {
     controller.abort();
     overlay.classList.add('leave');
     document.body.classList.remove('booting', 'boot-revealing');
     $('#app').inert = false;
+    appReady = true;
     if (store.d.rankProfile) {
       Rank.enter(store.d.rankProfile);
       store.save();
-      if (current === 'inicio' || current === 'rango') rerender();
     }
     if (!reduce && !overlay.classList.contains('portal-opening')) $('#app').classList.add('enter');
     if (overlay.contains(document.activeElement)) $('#view').focus({ preventScroll: true });
-    setTimeout(() => overlay.remove(), reduce ? 0 : 420);
+    setTimeout(() => { if (overlay.classList.contains('leave')) overlay.hidden = true; }, reduce ? 0 : 420);
+    rerender();
+    checkPresence();
   }
 
   function enter() {
@@ -151,7 +169,7 @@ function boot() {
     overlay.addEventListener('animationend', event => {
       if (event.target === overlay && event.animationName === 'fs-open-iris') leave();
     }, options);
-    setTimeout(() => { if (!controller.signal.aborted) leave(); }, 2650);
+    setTimeout(() => { if (!controller.signal.aborted) leave(); }, 4250);
   }
 
   $('#app').inert = true;
@@ -160,6 +178,7 @@ function boot() {
     if (event.target.closest?.('button')) return;
     if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); enter(); }
   }, options);
+  return stop;
 }
 
 /* =====================================================================
@@ -265,9 +284,10 @@ function ringChart(v, label, color = '#00ff41') {
 /* =====================================================================
    VISTAS
    ===================================================================== */
-const views = { inicio, asistencia, operaciones, analisis, emociones, zen, rango };
+const views = { inicio, asistencia, operaciones, analisis, emociones, zen, rango, cuenta };
 let current = 'inicio';
 function route() {
+  if (!accountUser) return;
   const v = (location.hash.slice(1) || 'inicio').split('/')[0];
   current = Object.hasOwn(views, v) ? v : 'inicio';
   $$('.nav a').forEach(a => a.classList.toggle('on', a.dataset.view === current));
@@ -286,7 +306,7 @@ function coolDown() {
   const t = trades(), last2 = t.slice(-2), le = lastEmotion();
   const recentNeg = le && Date.now() - le.ts < 3 * 3600e3 && EMOTIONS[le.emo]?.v < 0 && le.int >= 7;
   const twoLosses = last2.length === 2 && last2.every(x => x.pnl < 0) && last2[1].date === todayISO();
-  return recentNeg ? { why: `Registraste ${EMOTIONS[le.emo].n.toLowerCase()} con intensidad ${le.int}/10`, game: EMOTIONS[le.emo].game }
+  return recentNeg ? { why: `Registraste ${EMOTIONS[le.emo].n.toLowerCase()} con intensidad ${Number(le.int)}/10`, game: EMOTIONS[le.emo].game }
     : twoLosses ? { why: 'Llevas dos pérdidas seguidas hoy', game: 'breath' } : null;
 }
 function insights(list) {
@@ -321,9 +341,10 @@ function inicio() {
       <p>Haz una pausa y elige un juego según cómo te sientes.</p>
       <a class="btn" href="#zen/gimnasio">Entrar al gimnasio</a></div>
     </section>
+    <div class="gym-section-title home-account"><a class="chip" href="#cuenta">Mi cuenta</a></div>
     ${rankCard()}
     <div class="gym-home-grid">
-      <section class="card gym-home-card"><h2 class="h2">Asistencia a clases</h2>
+      <section class="card gym-home-card"><h2 class="h2">Asistencia diaria</h2>
         <p>${attendanceSummary()}</p><div><a class="btn ghost" href="#asistencia">Abrir asistencia</a></div></section>
       <section class="card gym-home-card">
         <div class="gym-section-title"><h2 class="h2">Registro de operaciones</h2><span class="mut">${period}</span></div>
@@ -373,81 +394,126 @@ bind.rango = root => {
   });
 };
 
-const classTime = new Intl.DateTimeFormat('es-VE', {
-  timeZone: 'America/Caracas', dateStyle: 'medium', timeStyle: 'short',
-});
-function attendanceStatus(row, now) {
-  if (row.cancelled) return 'Cancelada';
-  if (row.marked) return 'Asistí';
-  if (now < row.start) return 'Programada';
-  return now < row.end ? 'Registro abierto' : 'Sin asistencia';
+let presence = null, presencePending = false, presenceBusy = false, presenceAttemptDay = "";
+const weekday = new Intl.DateTimeFormat("es-VE", {weekday:"short", timeZone:"UTC"});
+const weekDates = new Intl.DateTimeFormat("es-VE", {dateStyle:"full", timeZone:"UTC"});
+
+function attendanceSummary() {
+  if (!presence) return "Confirma tu presencia y empieza una racha.";
+  const streak = presence.streak;
+  return (presence.marked ? "Presente hoy" : "Pendiente hoy") + " · " + rankStreak(streak);
 }
-function attendanceSummary(now = Date.now()) {
-  const finished = store.d.attendance.filter(row => !row.cancelled && row.end <= now);
-  return finished.length
-    ? `${finished.filter(row => row.marked).length} de ${finished.length} clases realizadas con asistencia.`
-    : 'Todavía no hay clases realizadas en este dispositivo.';
+
+function weekOfPresence(data) {
+  const end = Date.parse(data.today + "T12:00:00Z");
+  const items = Array.from({length:7}, (_, i) => {
+    const date = new Date(end - (6-i)*86400000);
+    const day = date.toISOString().slice(0,10);
+    const marked = data.recent.includes(day);
+    return `<li class="${marked?"marked":""} ${i===6?"today":""}" aria-label="${weekDates.format(date)} · ${marked?"presente":"sin marcar"}"><span>${weekday.format(date)}</span><b>${marked?"✓":date.getUTCDate()}</b></li>`;
+  }).join("");
+  return `<ul class="presence-week" aria-label="Últimos siete días">${items}</ul>`;
 }
+
 function asistencia() {
-  const now = Date.now();
-  const classes = store.d.attendance.slice().sort((a, b) => b.start - a.start);
-  return `<div class="head"><div><p class="eyebrow">Gym del Trading</p><h1 class="h1">Asistencia a clases</h1>
-    <p class="lead">Registro de este navegador · Hora de Caracas</p></div><a class="btn ghost" href="#inicio">Volver a Inicio</a></div>
-    <div class="gym-home">
-      <section class="card gym-home-card"><h2 class="h2">Programar una clase</h2>
-        <form id="class-form" class="attendance-form">
-          <label class="f"><span>Nombre de la clase</span><input name="title" required maxlength="80"></label>
-          <label class="f"><span>Abre el registro</span><input type="datetime-local" name="start" required></label>
-          <label class="f"><span>Cierra el registro</span><input type="datetime-local" name="end" required></label>
-          <div><button class="btn">Agregar clase</button></div><p id="class-error" role="alert"></p>
-        </form>
-      </section>
-      <section class="card gym-home-card"><div class="gym-section-title"><h2 class="h2">Historial</h2><button type="button" class="btn sm ghost" id="refresh-attendance">Actualizar</button></div><p>${attendanceSummary(now)}</p>
-      ${classes.map(row => {
-        const status = attendanceStatus(row, now);
-        return `<article class="attendance-entry">
-          <div><h3>${esc(row.title)}</h3><p>${classTime.format(row.start)} – ${classTime.format(row.end)}</p>
-          <p>${status}${row.marked ? ' · ' + classTime.format(row.marked) : ''}</p></div>
-          <div class="quick">${status === 'Registro abierto' ? `<button class="btn sm" data-class-mark="${esc(row.id)}">Marcar asistencia</button>` : ''}
-          ${!row.marked && !row.cancelled && now < row.end ? `<button class="btn sm ghost" data-class-cancel="${esc(row.id)}">Cancelar clase</button>` : ''}</div>
-        </article>`;
-      }).join('') || '<p>Aún no has agregado clases.</p>'}</section>
-    </div>`;
+  const data = presence;
+  return `<div class="head"><div><p class="eyebrow">Freedom System</p><h1 class="h1">Asistencia diaria</h1><p class="lead">Confirma tu presencia para mantener la racha.</p></div><a class="btn ghost" href="#inicio">Volver a Inicio</a></div>
+  <div class="gym-home"><section class="card presence-summary">
+    <h2 class="h2">${data?.marked?"Presente hoy":"Tu registro de hoy"}</h2>
+    ${data ? `<div class="presence-reward"><strong>${rankStreak(data.streak)}</strong><span>${data.points} puntos de asistencia</span></div>
+    ${weekOfPresence(data)}<p class="mut">Récord de ${data.best} ${data.best===1?"día":"días"} · ${data.total} asistencias confirmadas</p>` : ""}
+    <div class="quick">${data?.marked ? "" : '<button class="btn" type="button" data-presence-mark>Estoy presente</button>'}
+      <button class="btn ghost" type="button" data-presence-refresh>Actualizar</button></div>
+    <p class="account-message" role="status"></p>
+  </section><section class="card gym-home-card"><h2 class="h2">Recompensas</h2>
+    <p>Ganas 10 puntos por confirmar tu presencia. Cada 7 días seguidos suman 25 puntos extra. El día cambia a medianoche, hora de Caracas.</p>
+  </section></div>`;
 }
-bind.asistencia = root => {
-  $('#refresh-attendance', root).addEventListener('click', rerender);
-  $('#class-form', root).addEventListener('submit', event => {
-    event.preventDefault();
-    const fields = new FormData(event.target);
-    const title = fields.get('title').trim();
-    const start = Date.parse(fields.get('start') + ':00-04:00');
-    const end = Date.parse(fields.get('end') + ':00-04:00');
-    const error = $('#class-error', root);
-    if (!title || !Number.isFinite(start) || !Number.isFinite(end) || end <= start || end <= Date.now()) {
-      error.textContent = 'Escribe un nombre y un horario válido que aún no haya cerrado.';
-      return;
-    }
-    const list = store.d.attendance;
-    if (list.some(row => !row.cancelled && row.title === title && row.start === start && row.end === end)) {
-      error.textContent = 'Esa clase ya está registrada.';
-      return;
-    }
-    list.push({ id: uid(), title, start, end, marked: null, cancelled: false });
-    store.save(); rerender(); toast('Clase agregada');
+
+function refreshPresenceView() {
+  if (current === "inicio" || current === "asistencia") rerender();
+}
+
+function showPendingPresence() {
+  if (!appReady || !presencePending || activeGame || !$("#modal").hidden) return;
+  presencePending = false;
+  if (!presence || presence.marked || presence.today !== Rank.day(Date.now())) return;
+  const next = presence.streak + 1;
+  const reward = next%7 === 0 ? 35 : 10;
+  openModal(`<div class="presence-dialog"><p class="eyebrow">Asistencia diaria</p><h2 class="h1" id="modal-title">¿Estás presente?</h2>
+    <p>Confirma la asistencia de hoy para sumar un día a tu racha.</p>
+    <div class="presence-reward"><strong>+${reward} puntos</strong><span>${rankStreak(next)} al confirmar</span></div>
+    ${weekOfPresence(presence)}<div class="quick"><button class="btn" type="button" data-presence-mark>Estoy presente</button><button class="btn ghost" type="button" data-close>Más tarde</button></div>
+    <p class="account-message" role="status"></p></div>`, bindPresence);
+}
+
+async function checkPresence() {
+  if (!appReady || document.hidden) return;
+  showPendingPresence();
+  const day = Rank.day(Date.now());
+  if (presenceBusy || presenceAttemptDay === day || activeGame || !$("#modal").hidden) return;
+  const owner = accountUser;
+  presenceBusy = true;
+  try {
+    const data = await Account.presence("claim");
+    if (owner !== accountUser) return;
+    presenceAttemptDay = day;
+    if (presence?.today !== data.today || !presence.marked) presence = data;
+    presencePending = data.claimed && !presence.marked;
+    refreshPresenceView();
+    showPendingPresence();
+  } catch { /* El registro manual sigue disponible para reintentar. */ }
+  finally { if (owner === accountUser) presenceBusy = false; }
+}
+
+function bindPresence(root) {
+  root.addEventListener("click", async event => {
+    const button = event.target.closest("[data-presence-mark], [data-presence-refresh]");
+    if (!button) return;
+    const owner = accountUser, marking = button.hasAttribute("data-presence-mark");
+    const message = $(".account-message", root);
+    button.disabled = true;
+    try {
+      const data = await Account.presence(marking ? "mark" : "status");
+      if (owner !== accountUser) return;
+      if (marking || presence?.today !== data.today || !presence.marked) presence = data;
+      if (marking) {
+        presencePending = false;
+        if ($("#modal-body").contains(button)) closeModal();
+        toast("¡Asistencia confirmada! · " + rankStreak(data.streak));
+      }
+      refreshPresenceView();
+    } catch {
+      if (owner === accountUser) message.textContent = "No se pudo conectar. Vuelve a intentarlo.";
+    } finally { button.disabled = false; }
   });
-  root.addEventListener('click', event => {
-    const control = event.target.closest('[data-class-mark], [data-class-cancel]');
-    if (!control) return;
-    const row = store.d.attendance.find(item => item.id === (control.dataset.classMark ?? control.dataset.classCancel));
-    const now = Date.now();
-    if (!row || row.cancelled || row.marked || now >= row.end) { rerender(); return; }
-    if (control.dataset.classMark) {
-      if (now < row.start) { toast('La ventana de asistencia aún no ha abierto'); return; }
-      row.marked = now;
-    } else row.cancelled = true;
-    store.save(); rerender(); toast(row.marked ? 'Asistencia registrada' : 'Clase cancelada');
+}
+bind.asistencia = bindPresence;
+document.addEventListener("visibilitychange", checkPresence);
+window.addEventListener("online", checkPresence);
+setInterval(checkPresence, 60000);
+
+function cuenta() {
+  const name = accountUser.user_metadata?.display_name;
+  const legacy = readLocalData(KEY);
+  const hasLegacy = legacy.trades?.length || legacy.emotions?.length || legacy.zen?.length || legacy.rankProfile;
+  return `<div class="head"><div><p class="eyebrow">Freedom System</p><h1 class="h1">Mi cuenta</h1></div><a class="btn ghost" href="#inicio">Volver a Inicio</a></div>
+  <div class="gym-home"><section class="card gym-home-card"><h2 class="h2">${esc(name || "Sesión activa")}</h2>
+  <p>${esc(accountUser.email)}</p><p>Tu asistencia se sincroniza con esta cuenta. El diario y el rango personal se guardan en este navegador.</p>
+  ${hasLegacy ? '<div><button class="btn ghost" type="button" id="backup-old-data">Descargar datos de la versión anterior</button></div><p>Puedes importar esa copia en Operaciones → Restaurar.</p>' : ""}
+  <div><button class="btn ghost" type="button" id="account-signout">Cerrar sesión</button></div><p class="account-message" role="status"></p></section></div>`;
+}
+bind.cuenta = root => {
+  $("#account-signout", root).addEventListener("click", async event => {
+    event.target.disabled = true;
+    try { await Account.signOut(); }
+    catch { $(".account-message",root).textContent = "No se pudo cerrar la sesión. Vuelve a intentarlo."; event.target.disabled = false; }
+  });
+  $("#backup-old-data", root)?.addEventListener("click", () => {
+    download(`freedom-system-datos-anteriores-${todayISO()}.json`, JSON.stringify(readLocalData(KEY),null,2), "application/json");
   });
 };
+
 function kpiCard(l, v, s, c = '', spark) {
   return `<div class="card kpi"><label>${l}</label><span class="v ${c}">${v}</span><span class="s">${s}</span>${spark ? sparkline(spark, c === 'neg' ? '#ff2442' : '#00ff41') : ''}</div>`;
 }
@@ -460,20 +526,20 @@ function tradeForm(t = {}) {
   const symbols = [...new Set(store.d.trades.map(x => x.symbol))];
   return `<p class="eyebrow">${t.id ? 'Editar' : 'Nueva'} operación</p><h2 class="h1" id="modal-title" style="font-size:44px">Registro <em>de trade</em></h2>
   <form class="form" id="trade-form" style="margin-top:16px">
-    <label class="f"><span>Fecha</span><input type="date" name="date" required value="${t.date || todayISO()}"></label>
-    <label class="f s1"><span>Hora</span><input type="time" name="time" value="${t.time || nowHM()}"></label>
+  <label class="f"><span>Fecha</span><input type="date" name="date" required value="${esc(t.date || todayISO())}"></label>
+    <label class="f s1"><span>Hora</span><input type="time" name="time" value="${esc(t.time || nowHM())}"></label>
     <label class="f s3"><span>Activo</span><input name="symbol" required placeholder="NQ, EURUSD, BTC…" list="dl-sym" value="${esc(t.symbol || '')}" autocomplete="off"><datalist id="dl-sym">${symbols.map(s => `<option value="${esc(s)}">`).join('')}</datalist></label>
     <div class="f s3"><span>Dirección</span><div class="side">
       <input type="radio" name="side" id="sl" value="long" ${t.side !== 'short' ? 'checked' : ''}><label for="sl">▲ Compra</label>
       <input type="radio" name="side" id="ss" value="short" ${t.side === 'short' ? 'checked' : ''}><label for="ss">▼ Venta</label></div></div>
     <label class="f s3"><span>Setup / estrategia</span><input name="setup" list="dl-setup" value="${esc(t.setup || '')}" placeholder="Ruptura, pullback…"><datalist id="dl-setup">${setups.map(s => `<option value="${esc(s)}">`).join('')}</datalist></label>
-    <label class="f"><span>Entrada</span><input type="number" step="any" name="entry" value="${t.entry ?? ''}"></label>
-    <label class="f"><span>Salida</span><input type="number" step="any" name="exit" value="${t.exit ?? ''}"></label>
-    <label class="f"><span>Stop loss</span><input type="number" step="any" name="stop" value="${t.stop ?? ''}" placeholder="para calcular R"></label>
-    <label class="f"><span>Tamaño</span><input type="number" step="any" name="qty" value="${t.qty ?? 1}"></label>
-    <label class="f"><span>Valor por punto</span><input type="number" step="any" name="mult" value="${t.mult ?? 1}" title="Futuros: NQ=20, ES=50, MNQ=2…"></label>
-    <label class="f"><span>Comisiones</span><input type="number" step="any" name="fees" value="${t.fees ?? 0}"></label>
-    <label class="f s3"><span>Resultado neto (USD)</span><input type="number" step="any" name="pnl" required value="${t.pnl ?? ''}" placeholder="se calcula solo"></label>
+    <label class="f"><span>Entrada</span><input type="number" step="any" name="entry" value="${esc(t.entry ?? '')}"></label>
+    <label class="f"><span>Salida</span><input type="number" step="any" name="exit" value="${esc(t.exit ?? '')}"></label>
+    <label class="f"><span>Stop loss</span><input type="number" step="any" name="stop" value="${esc(t.stop ?? '')}" placeholder="para calcular R"></label>
+    <label class="f"><span>Tamaño</span><input type="number" step="any" name="qty" value="${esc(t.qty ?? 1)}"></label>
+    <label class="f"><span>Valor por punto</span><input type="number" step="any" name="mult" value="${esc(t.mult ?? 1)}" title="Futuros: NQ=20, ES=50, MNQ=2…"></label>
+    <label class="f"><span>Comisiones</span><input type="number" step="any" name="fees" value="${esc(t.fees ?? 0)}"></label>
+    <label class="f s3"><span>Resultado neto (USD)</span><input type="number" step="any" name="pnl" required value="${esc(t.pnl ?? '')}" placeholder="se calcula solo"></label>
     <label class="f s3"><span>Múltiplo R</span><input name="rview" readonly value="${isFinite(t.r) && t.r !== null ? num(t.r) + ' R' : '—'}"></label>
     <label class="f s3"><span>Emoción antes</span><select name="emoBefore">${emoOptions(t.emoBefore || lastEmotion()?.emo)}</select></label>
     <label class="f s3"><span>Emoción después</span><select name="emoAfter">${emoOptions(t.emoAfter)}</select></label>
@@ -536,16 +602,16 @@ function operaciones() {
   </div>
   <div class="card" style="padding:0">${list.length ? `<div class="table-wrap" style="border:0"><table>
     <thead><tr><th>Fecha</th><th>Activo</th><th>Dir.</th><th>Setup</th><th>Entrada → Salida</th><th>R</th><th>Emoción</th><th>Plan</th><th style="text-align:right">Resultado</th><th></th></tr></thead>
-    <tbody>${list.map(t => `<tr data-id="${t.id}" style="cursor:pointer">
-      <td class="mono" style="font-size:12.5px">${t.date}<br><span class="mut">${t.time || ''}</span></td>
-      <td><b>${esc(t.symbol)}</b></td><td><span class="tag ${t.side}">${t.side === 'long' ? '▲ Compra' : '▼ Venta'}</span></td>
+    <tbody>${list.map(t => `<tr data-id="${esc(t.id)}" style="cursor:pointer">
+      <td class="mono" style="font-size:12.5px">${esc(t.date)}<br><span class="mut">${esc(t.time)}</span></td>
+      <td><b>${esc(t.symbol)}</b></td><td><span class="tag ${t.side === 'long' ? 'long' : 'short'}">${t.side === 'long' ? '▲ Compra' : '▼ Venta'}</span></td>
       <td>${esc(t.setup) || '<span class="mut">—</span>'}</td>
-      <td class="mono" style="font-size:12.5px">${t.entry ?? '—'} → ${t.exit ?? '—'}</td>
+      <td class="mono" style="font-size:12.5px">${esc(t.entry ?? '—')} → ${esc(t.exit ?? '—')}</td>
       <td class="mono ${cls(t.r)}">${t.r != null ? num(t.r) + 'R' : '—'}</td>
       <td style="font-size:18px" title="${EMOTIONS[t.emoBefore]?.n || ''} → ${EMOTIONS[t.emoAfter]?.n || ''}">${EMOTIONS[t.emoBefore]?.e || '·'}<span class="mut" style="font-size:11px"> → </span>${EMOTIONS[t.emoAfter]?.e || '·'}</td>
       <td>${t.plan ? '<span class="pos">✔</span>' : '<span class="neg">✘</span>'}</td>
       <td class="mono ${cls(t.pnl)}" style="text-align:right;font-weight:600">${money(t.pnl)}</td>
-      <td><button class="icon-btn" data-del="${t.id}" aria-label="Borrar">🗑</button></td></tr>`).join('')}</tbody></table></div>`
+      <td><button class="icon-btn" data-del="${esc(t.id)}" aria-label="Borrar">🗑</button></td></tr>`).join('')}</tbody></table></div>`
     : `<div class="empty"><b>Sin operaciones</b>${store.d.trades.length ? 'Ningún resultado con ese filtro.' : 'Registra tu primera operación.'}
       <div class="quick" style="justify-content:center;margin-top:14px"><button class="btn" data-act="new-trade">＋ Registrar</button></div></div>`}</div>`;
 }
@@ -560,12 +626,10 @@ bind.operaciones = root => {
   });
   $('[data-act=restore]', root)?.addEventListener('change', e => {
     const file = e.target.files[0]; if (!file) return;
-    file.text().then(txt => { const d = JSON.parse(txt); if (!Array.isArray(d.trades)) throw 0;
+    const owner = accountUser;
+    file.text().then(txt => { if (owner !== accountUser) return; const d = JSON.parse(txt); if (!Array.isArray(d.trades)) throw 0;
       Object.assign(store.d, { trades: d.trades, emotions: d.emotions || [], zen: d.zen || [] });
       if(d.rankProfile&&typeof d.rankProfile.name==='string'&&Number.isFinite(d.rankProfile.created)&&Math.abs(d.rankProfile.created)<=8.64e15&&Array.isArray(d.rankProfile.days))store.d.rankProfile=d.rankProfile;
-      if (Array.isArray(d.attendance)) store.d.attendance = d.attendance.filter(row => row && typeof row.id === 'string' && typeof row.title === 'string' &&
-        Number.isFinite(row.start) && Number.isFinite(row.end) && row.end > row.start && Math.abs(row.start) <= 8.64e15 && Math.abs(row.end) <= 8.64e15 &&
-        (row.marked == null || (Number.isFinite(row.marked) && row.marked >= row.start && row.marked < row.end)));
       store.save(); rerender(); toast('Copia restaurada'); })
       .catch(() => toast('Ese archivo no es una copia válida'));
   });
@@ -720,7 +784,7 @@ function emociones() {
     <div class="card"><div class="h2">Cómo sales de las operaciones</div><p class="mut" style="font-size:12.5px;margin-top:4px">P/L acumulado según la emoción con que cerraste</p>
       <div style="margin-top:14px">${hbars(emoAfter, { label: g => moodLabel(g.k), color: g => EMOTIONS[g.k]?.c })}</div></div>
     <div class="card"><div class="h2">Historial</div><div class="feed" style="margin-top:14px">${em.length ? em.slice(0, 40).map(e => { const E = EMOTIONS[e.emo] || {}; return `<div class="feed-item" style="--c:${E.c}">
-      <span class="e">${moodSignal(e.emo)}</span><div><b>${moodLabel(e.emo)}</b> <span class="mut" style="font-size:11px">· ${e.ctx}</span><p>${esc(e.note) || (e.trig?.join(', ') || '')}</p></div>
+      <span class="e">${moodSignal(e.emo)}</span><div><b>${moodLabel(e.emo)}</b> <span class="mut" style="font-size:11px">· ${esc(e.ctx)}</span><p>${esc(e.note) || esc(e.trig?.join(', '))}</p></div>
       <div style="text-align:right"><div class="intens">${Array.from({ length: 10 }, (_, i) => `<i class="${i < e.int ? 'f' : ''}"></i>`).join('')}</div><span class="mut mono" style="font-size:10.5px">${new Date(e.ts).toLocaleString('es-ES', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</span></div></div>`; }).join('')
       : '<p class="mut">Aún no hay registros.</p>'}</div></div>
   </section>`;
@@ -754,7 +818,7 @@ function gymEntrance(mood) {
 function zen() {
   const sub = location.hash.split('/')[1];
   if (sub === 'gimnasio') return gymEntrance(location.hash.split('/')[2]);
-  if (sub && GAMES[sub]) setTimeout(() => launchGame(sub), 30);
+  if (appReady && Object.hasOwn(GAMES, sub)) setTimeout(() => launchGame(sub), 30);
   const reco = zenMood ? EMOTIONS[zenMood].game : null;
   return `<div class="head"><div><p class="eyebrow">Zona Zen</p><h1 class="h1">Baja <em>revoluciones</em></h1><p class="lead">Juegos cortos, sin presión y sin dinero en juego, pensados para soltar la tensión que deja el mercado. Dile cómo estás y te sugerimos uno.</p></div></div>
   <div class="card" style="margin-bottom:18px"><div class="h2">¿Qué sientes ahora?</div><div class="tri" id="zen-mood" style="margin-top:12px">${Object.keys(EMOTIONS).map(k => `<button class="chip ${zenMood === k ? 'on' : ''}" data-k="${k}">${moodSignal(k)} ${moodLabel(k)}</button>`).join('')}</div>
@@ -771,7 +835,7 @@ bind.zen = root => {
 };
 let activeGame = null;
 function launchGame(id) {
-  if (activeGame) return;
+  if (!appReady || activeGame || !Object.hasOwn(GAMES, id)) return;
   const g = GAMES[id], t0 = Date.now();
   const [, routePart, routeMood] = location.hash.split('/');
   const latest = lastEmotion();
@@ -804,7 +868,7 @@ function launchGame(id) {
     progressEvents.abort();
     cleanup(); st.remove(); document.body.style.overflow = ''; activeGame = null;
     const sec = Math.round((Date.now() - t0) / 1000);
-    if (sec >= 20) {
+    if (appReady && sec >= 20) {
       const before=Rank.progress(store.d)?.score||0;
       store.d.zen.push({ts:Date.now(),game:id,sec,rankEligible:Boolean(store.d.rankProfile)&&activeMs>=20000,suggested});
       const gained=(Rank.progress(store.d)?.score||0)-before;
@@ -891,7 +955,26 @@ function removeLegacyExamples() {
 }
 
 /* ---------------- Inicio ---------------- */
-removeLegacyExamples();
-syncSoundBtn();
-route();
-boot();
+Account.start(user => {
+  if (user?.id === accountUser?.id && user) return;
+  appReady = false;
+  stopBoot?.();
+  closeModal();
+  activeGame?.close();
+  accountUser = user;
+  presence = null;
+  presencePending = false;
+  presenceBusy = false;
+  presenceAttemptDay = '';
+  store.use(user);
+  $('#app').hidden = !user;
+  if (!user) {
+    $('#view').innerHTML = '';
+    document.body.classList.remove('booting');
+    return;
+  }
+  removeLegacyExamples();
+  syncSoundBtn();
+  route();
+  stopBoot = boot();
+});

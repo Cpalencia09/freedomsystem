@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "Freedom System · Trading Hub",
+  "short_name": "Freedom System",
+  "start_url": "./#inicio",
+  "scope": "./",
+  "display": "standalone",
+  "theme_color": "#101616",
+  "background_color": "#101616",
+  "lang": "es",
+  "icons": [
+    {"src":"freedom-system-192.png","sizes":"192x192","type":"image/png","purpose":"any"},
+    {"src":"halcon.png","sizes":"512x512","type":"image/png","purpose":"any"},
+    {"src":"freedom-system-maskable.png","sizes":"512x512","type":"image/png","purpose":"maskable"}
+  ]
+}

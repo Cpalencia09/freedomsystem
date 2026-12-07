@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#101616">
+<meta name="robots" content="noindex, nofollow">
+<!-- Cambia app-release al publicar una versión nueva y la versión de cada recurso editado. -->
+<meta name="app-release" content="2026-12-06.1">
+<title>Freedom System · Trading Hub</title>
+<meta name="description" content="Diario de operaciones, análisis de rendimiento, registro emocional y zona zen para la comunidad Freedom System.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" sizes="180x180" href="freedom-system-touch.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css?v=5">
+<link rel="stylesheet" href="gym-home.css?v=10">
+<link rel="stylesheet" href="boot-portal.css?v=5">
+</head>
+<body class="booting">
+
+<!-- ============ ARRANQUE (inspirado en el encendido de una consola portátil) ============ -->
+<div id="boot" role="dialog" aria-label="Inicio de Freedom System">
+  <div class="portal-cloud" aria-hidden="true"></div>
+  <div class="portal-orb" aria-hidden="true">
+    <div class="portal-stars"></div>
+    <div class="portal-ring"></div>
+  </div>
+  <div class="portal-edge" aria-hidden="true"></div>
+  <div class="boot-core">
+    <div class="boot-logo">
+      <img src="halcon.png" width="512" height="512" alt="">
+    </div>
+    <h1 class="boot-name"><span>FREEDOM</span> <span class="g">SYSTEM</span></h1>
+    <p class="boot-sub">Trading Hub</p>
+    <button class="boot-press" id="boot-press" type="button">
+      <span>Entrar</span>
+      <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>
+    </button>
+  </div>
+</div>
+
+<!-- ============ APP ============ -->
+<div class="app" id="app">
+  <aside class="rail">
+    <a class="brand" href="#inicio">
+      <img src="halcon.png" alt="">
+      <div><strong>FREEDOM</strong><b>SYSTEM</b></div>
+    </a>
+    <nav class="nav" aria-label="Secciones">
+      <a href="#inicio" data-view="inicio"><i>◈</i><span>Inicio</span></a>
+      <a href="#operaciones" data-view="operaciones"><i>⇅</i><span>Operaciones</span></a>
+      <a href="#analisis" data-view="analisis"><i>⌁</i><span>Análisis</span></a>
+      <a href="#emociones" data-view="emociones"><i>◐</i><span>Emociones</span></a>
+      <a href="#zen" data-view="zen"><i>✺</i><span>Zona Zen</span></a>
+    </nav>
+    <div class="rail-foot">
+      <button class="chip" id="btn-sound" type="button" aria-pressed="true">♪ Sonido</button>
+      <small>Datos guardados en este dispositivo</small>
+    </div>
+  </aside>
+
+  <main id="view" tabindex="-1"></main>
+</div>
+
+<div class="modal" id="modal" hidden>
+  <div class="modal-back" data-close></div>
+  <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <button class="modal-x" data-close aria-label="Cerrar">✕</button>
+    <div id="modal-body"></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<aside id="app-update" class="app-update" hidden aria-label="Actualización">
+  <span role="status">Hay una versión nueva disponible.</span>
+  <button class="btn sm" type="button">Actualizar</button>
+</aside>
+
+<script src="games.js?v=3"></script>
+<script src="gym-games.js?v=3"></script>
+<script src="rank.js?v=1"></script>
+<script src="app.js?v=13"></script>
+<script src="updates.js?v=1" defer></script>
+</body>
+</html>

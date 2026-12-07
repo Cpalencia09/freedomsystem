@@ -113,3 +113,7 @@ Tú verificas y entregas los accesos. No hay cobro ni entrega automáticos.
 
 Publicado con **GitHub Pages** en modo *deploy from a branch*: rama `main`, carpeta raíz.
 Cada push a `main` reconstruye el sitio automáticamente.
+
+El Trading Hub se publica desde `app/` en [freedomsystem.net/app/](https://freedomsystem.net/app/).
+Publica los cambios de la app en esa carpeta e incrementa `app-release` en `app/index.html`
+y la versión de los recursos que cambien. La app instalada conserva la misma dirección.

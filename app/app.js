@@ -371,12 +371,27 @@ function ringChart(v, label, color = '#00ff41') {
    ===================================================================== */
 const views = { inicio, asistencia, operaciones, analisis, emociones, zen, rango, cuenta };
 let current = 'inicio';
+let renderedRoute = null;
 function route() {
   if (!accountUser) return;
-  const v = (location.hash.slice(1) || 'inicio').split('/')[0];
+  const path = location.hash.slice(1) || 'inicio';
+  const v = path.split('/')[0];
   current = Object.hasOwn(views, v) ? v : 'inicio';
-  $$('.nav a').forEach(a => a.classList.toggle('on', a.dataset.view === current));
-  const main = $('#view'); main.innerHTML = views[current]();
+  const nav = $('.nav');
+  const links = $$('a[data-view]', nav);
+  const activeIndex = Math.max(0, links.findIndex(link => link.dataset.view === current));
+  links.forEach((link, index) => {
+    link.classList.toggle('on', index === activeIndex);
+    if (index === activeIndex) link.setAttribute('aria-current', link.dataset.view === current ? 'page' : 'location');
+    else link.removeAttribute('aria-current');
+  });
+  nav.style.setProperty('--nav-index', activeIndex);
+  const entering = appReady && renderedRoute !== path;
+  if (appReady) renderedRoute = path;
+  const main = $('#view');
+  main.dataset.view = current;
+  main.classList.toggle('view-enter', entering);
+  main.innerHTML = views[current]();
   main.querySelectorAll('.card').forEach((c, i) => c.style.setProperty('--i', i));
   bind[current]?.(main);
   syncSoundBtn();
@@ -420,20 +435,38 @@ function inicio() {
   const month = part('year') + '-' + part('month');
   const result = stats(trades().filter(t => t.date.startsWith(month)));
   const period = new Intl.DateTimeFormat('es-VE', { timeZone: 'America/Caracas', month: 'long', year: 'numeric' }).format(now);
-  return `<div class="gym-home">
-    <section class="card gym-hero">
-      <img src="halcon.png" alt="" aria-hidden="true">
-      <div><p class="eyebrow">Freedom System</p><h1 class="h1">Gym del Trading</h1>
-      <p>Haz una pausa y elige un juego según cómo te sientes.</p>
-      <a class="btn" href="#zen/gimnasio">Entrar al gimnasio</a></div>
+  const date = new Intl.DateTimeFormat('es-VE', { timeZone: 'America/Caracas', weekday: 'short', day: 'numeric', month: 'short' }).format(now);
+  return `<div class="gym-home home-menu">
+    <header class="home-top">
+      <div><p class="home-date">${date}</p><span class="home-title">Trading Hub</span></div>
+      <div class="home-actions"><a class="chip" href="#cuenta">Mi cuenta</a><button class="chip" type="button" data-sound-toggle aria-label="Sonido de la app" aria-pressed="true">♪ Sonido</button></div>
+    </header>
+    <section class="home-feature">
+      <div class="home-feature-copy">
+        <h1>Gym del <span>Trading</span></h1>
+        <p>Haz una pausa y elige un juego según cómo te sientes.</p>
+        <a class="btn home-primary" href="#zen/gimnasio">Entrar al gimnasio <span aria-hidden="true">↗</span></a>
+      </div>
+      <div class="home-art" aria-hidden="true">
+        <span class="home-orbit home-orbit-outer"></span>
+        <span class="home-orbit home-orbit-inner"></span>
+        <span class="home-art-sweep"></span>
+        <span class="home-emblem"><img src="halcon.png" width="512" height="512" alt=""></span>
+      </div>
     </section>
-    <div class="gym-section-title home-account"><a class="chip" href="#cuenta">Mi cuenta</a><button class="chip" type="button" data-sound-toggle aria-label="Sonido de la app" aria-pressed="true">♪ Sonido</button></div>
-    ${rankCard()}
-    <div class="gym-home-grid">
-      <section class="card gym-home-card"><h2 class="h2">Asistencia diaria</h2>
-        <p>${attendanceSummary()}</p><div><a class="btn ghost" href="#asistencia">Abrir asistencia</a></div></section>
-      <section class="card gym-home-card">
-        <div class="gym-section-title"><h2 class="h2">Registro de operaciones</h2><span class="mut">${period}</span></div>
+    <div class="home-grid">
+      <section class="home-panel home-rank"><h2 class="h2">Mi rango</h2>
+        <div id="home-rank-status">${rankCard()}</div>
+        <a class="home-panel-link" href="#rango">Ver progreso <span aria-hidden="true">↗</span></a>
+      </section>
+      <section class="home-panel home-attendance">
+        <h2 class="h2">Asistencia diaria</h2>
+        <div class="home-attendance-status"><span class="home-panel-icon" aria-hidden="true">✓</span>
+          <p id="home-presence">${attendanceSummary()}</p></div>
+        <a class="home-panel-link" href="#asistencia">Abrir asistencia <span aria-hidden="true">↗</span></a>
+      </section>
+      <section class="home-panel home-journal">
+        <div class="gym-section-title"><h2 class="h2">Operaciones</h2><span class="mut">${period}</span></div>
         <dl class="gym-month"><div><dt>Ganancias</dt><dd class="pos">${money(result.gw)}</dd></div><div><dt>Pérdidas</dt><dd class="neg">${money(result.gl)}</dd></div><div><dt>Neto</dt><dd class="${cls(result.net)}">${money(result.net)}</dd></div></dl>
         <div class="quick"><button class="btn" data-act="new-trade">Registrar operación</button><a class="btn ghost" href="#operaciones">Ver registro</a></div>
       </section>
@@ -475,12 +508,12 @@ function syncRank() {
       if (!isCurrent()) return false;
       state.progress = progress;
       state.error = false;
-      if (current === 'rango' || current === 'inicio') rerender();
+      refreshRankView();
       return true;
     } catch {
       if (isCurrent()) {
         state.error = true;
-        if (current === 'rango' || current === 'inicio') rerender();
+        refreshRankView();
       }
       return false;
     }
@@ -501,10 +534,18 @@ document.addEventListener('visibilitychange', refreshVisibleRank);
 window.addEventListener('online', refreshVisibleRank);
 
 function rankCard(){
-  const p=rankState?.progress;
-  return `<section class="card rank-home"><div>${rankBadge(p?.level||Rank.levels[0])}<div><h2 class="h2">${p?esc(accountUser.user_metadata?.display_name || 'Mi rango')+' · '+p.level.name:'Mi rango'}</h2>
-    <p>${p?`${p.score} puntos · ${rankStreak(p.streak)}`:rankState?.error?'Sin conexión con el rango.':'Cargando el progreso de tu cuenta…'}</p></div></div>
-    <a class="btn ghost" href="#rango">Ver progreso</a></section>`;
+  const p = rankState?.progress;
+  return `<div class="home-rank-status">${rankBadge(p?.level || Rank.levels[0])}<div>
+    <strong>${p?.level.name || 'Progreso'}</strong>
+    <p>${p ? `${p.score} puntos · ${rankStreak(p.streak)}` : rankState?.error ? 'Sin conexión con el rango.' : 'Cargando tu progreso…'}</p>
+    </div></div>`;
+}
+function refreshRankView() {
+  if (current === 'rango') rerender();
+  else if (current === 'inicio') {
+    const panel = $('#home-rank-status');
+    if (panel) panel.innerHTML = rankCard();
+  }
 }
 function rango(){
   const p=rankState?.progress;
@@ -562,7 +603,11 @@ function asistencia() {
 }
 
 function refreshPresenceView() {
-  if (current === "inicio" || current === "asistencia") rerender();
+  if (current === "asistencia") rerender();
+  else if (current === "inicio") {
+    const summary = $("#home-presence");
+    if (summary) summary.textContent = attendanceSummary();
+  }
 }
 
 function showPendingPresence() {
@@ -1148,6 +1193,7 @@ Account.start(user => {
   closeModal();
   activeGame?.close();
   accountUser = user;
+  renderedRoute = null;
   rankState = user ? { owner: user.id } : null;
   presence = null;
   presencePending = false;

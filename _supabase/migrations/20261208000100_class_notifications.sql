@@ -5,7 +5,7 @@ create table public.class_schedulers (
 );
 alter table public.class_schedulers enable row level security;
 revoke all on public.class_schedulers from public, anon, authenticated;
-grant select on public.class_schedulers to authenticated;
+grant select on public.class_schedulers to authenticated, service_role;
 create policy read_own on public.class_schedulers for select to authenticated
   using (user_id = (select auth.uid()));
 

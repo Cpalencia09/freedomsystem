@@ -5,20 +5,194 @@ body:has(.account-gate:not([hidden])) .app-update[hidden] { display: none; }
 .account-gate {
   display: grid;
   place-items: center;
+  max-width: none;
   min-height: 100svh;
-  padding: max(22px, env(safe-area-inset-top)) 16px max(22px, env(safe-area-inset-bottom));
-  background: radial-gradient(ellipse at 50% 20%, var(--panel2), transparent 66%);
+  padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
+  background: radial-gradient(ellipse at 36% 24%, #23372f, #101616 68%);
 }
-.account-panel { width: min(100%, 430px); padding: clamp(20px, 6vw, 34px); }
-.account-panel > img { width: 64px; height: 64px; margin-bottom: 14px; }
-.account-panel .h1 { font-size: clamp(34px, 10vw, 54px); margin: 6px 0 12px; }
-.account-panel form { display: grid; gap: 13px; margin-block: 16px; }
-.account-panel form button { min-height: 44px; }
-.account-panel p:not(.eyebrow) { color: var(--tx2); }
+.account-shell {
+  width: min(100%, 960px);
+  min-width: 0;
+  min-height: 570px;
+  display: grid;
+  grid-template-columns: 1fr minmax(0, .93fr);
+  overflow: hidden;
+  border: 1px solid var(--line2);
+  border-radius: 26px;
+  background: #151e1d;
+  box-shadow: 0 40px 90px -44px #000, inset 0 1px #ffffff15;
+  animation: account-arrive .55s var(--ease) both;
+}
+.account-visual {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: clamp(25px, 4vw, 46px);
+  background: radial-gradient(circle at 53% 45%, #305248, #182923 52%, #131e1c 80%);
+  border-right: 1px solid var(--line);
+}
+.account-visual::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  content: "";
+  background: linear-gradient(#aaf5d32b 1px, transparent 1px), linear-gradient(90deg, #aaf5d32b 1px, transparent 1px);
+  background-size: 27px 27px;
+  mask-image: radial-gradient(ellipse at 51% 52%, #000, transparent 77%);
+}
+.account-wordmark { display: flex; align-items: center; gap: 10px; font: 700 17px var(--f-head); letter-spacing: -.035em; }
+.account-wordmark img {
+  display: block;
+  width: 38px;
+  height: 38px;
+  padding: 4px;
+  background: #aaf5d311;
+  border: 1px solid var(--line2);
+  border-radius: 11px;
+}
+.account-wordmark b, .account-product span { color: var(--g); }
+.account-product { font: 700 clamp(2.65rem, 5.1vw, 5.25rem)/.85 var(--f-head); letter-spacing: -.085em; }
+.account-orbit {
+  position: absolute;
+  z-index: -1;
+  inset: 44% auto auto 53%;
+  translate: -50% -50%;
+  width: 81%;
+  aspect-ratio: 1;
+  border: 1px solid #aaf5d340;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.account-orbit::before { content: ""; position: absolute; inset: 11%; border: 1px solid #aaf5d335; border-radius: 50%; box-shadow: 0 0 0 12px #aaf5d30b; }
+.account-orbit-edge {
+  position: absolute;
+  inset: -1px;
+  border-radius: 50%;
+  background: conic-gradient(from 100deg, transparent 0 74%, #aaf5d363 90%, #e2fff5 99%, transparent 100%);
+  mask-image: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1px));
+  animation: home-orbit-spin 17s linear infinite;
+}
+.account-orbit-logo {
+  width: 50%;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  border: 1px solid #aaf5d36b;
+  border-radius: 26%;
+  background: linear-gradient(145deg, #365548, #172522 76%);
+  box-shadow: 0 24px 42px #0a1311a0, inset 0 1px #ffffff22;
+  animation: home-emblem-float 6.5s ease-in-out infinite alternate;
+}
+.account-orbit-logo img { width: 89%; height: auto; filter: drop-shadow(0 3px 11px #aaf5d344); }
+.account-panel {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 26px;
+  padding: clamp(28px, 4vw, 52px);
+}
+.account-form-view { animation: account-arrive .38s var(--ease) both; }
+.account-title { color: var(--tx); margin-bottom: 18px; font: 700 clamp(2rem, 4vw, 3.25rem)/1 var(--f-head); letter-spacing: -.07em; }
+.auth-switch {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0,1fr));
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  background: #0f1716;
+}
+.auth-switch[hidden] { display: none; }
+.auth-switch::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 4px auto 4px 4px;
+  width: calc(50% - 4px);
+  border-radius: 9px;
+  background: linear-gradient(115deg,#aaf5d32c,#aaf5d316);
+  box-shadow: inset 0 0 0 1px #aaf5d330;
+  transition: transform .34s var(--ease);
+}
+.auth-switch[data-mode="signup"]::before { transform: translateX(100%); }
+.auth-switch button { min-height: 44px; border-radius: 9px; color: var(--tx2); font: 600 .85rem var(--f-head); }
+.auth-switch button[aria-pressed="true"] { color: var(--g); }
+.account-panel form, .account-field { display: grid; }
+.account-panel form { gap: 15px; }
+.account-field { gap: 6px; min-width: 0; color: var(--tx2); font-size: .81rem; font-weight: 600; }
+.account-field input {
+  min-width: 0;
+  min-height: 49px;
+  width: 100%;
+  padding: 10px 13px;
+  border: 1px solid var(--line2);
+  border-radius: 11px;
+  background: #0f1716;
+  color: var(--tx);
+  font: 400 16px var(--f-body);
+}
+.account-field input:focus { outline: 0; border-color: var(--g); box-shadow: 0 0 0 3px #aaf5d324; }
+.account-field input::placeholder { color: var(--tx3); }
+.account-field small { color: var(--tx3); font-size: .73rem; font-weight: 500; }
+.account-password { position: relative; }
+.account-password input { padding-right: 79px; }
+.account-reveal { position: absolute; inset: 3px 4px 3px auto; min-width: 67px; border-radius: 8px; color: var(--g); font: 650 .75rem var(--f-head); }
+.account-submit {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  min-height: 49px;
+  margin-top: 4px;
+  padding: 8px 15px;
+  border-radius: 11px;
+  background: var(--g);
+  color: var(--bg);
+  font: 700 .96rem var(--f-head);
+  box-shadow: 0 10px 24px -16px #aaf5d3;
+  transition: background .2s, box-shadow .2s;
+}
+.account-submit:hover:not(:disabled) { background: #c7fae4; box-shadow: 0 11px 30px -16px #aaf5d3; }
+.account-submit:disabled { opacity: .68; cursor: wait; }
+.account-submit-icon { font-size: 1.05rem; }
+.account-panel form[aria-busy="true"] .account-submit-icon {
+  width: 15px;
+  height: 15px;
+  border: 2px solid #10161642;
+  border-right-color: var(--bg);
+  border-radius: 50%;
+  font-size: 0;
+  animation: home-orbit-spin .75s linear infinite;
+}
 .account-panel .account-message:empty { display: none; }
 .account-message { margin-top: 12px; }
-.account-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 14px; }
-.account-text { text-align: left; color: var(--g); text-decoration: underline; text-underline-offset: 3px; min-height: 42px; }
+.account-panel .account-message:not(:empty) { padding: 9px 11px; border: 1px solid var(--line2); border-radius: 9px; color: var(--tx2); font-size: .83rem; }
+.account-text { margin-top: 5px; text-align: left; color: var(--g); text-underline-offset: 4px; min-height: 44px; font: 600 .82rem var(--f-head); }
+.account-text:hover { text-decoration: underline; }
+@keyframes account-arrive { from { opacity: .35; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
+@media (max-width: 720px) {
+  .account-gate { padding-inline: 14px; }
+  .account-shell { width: min(100%, 450px); min-height: 0; grid-template-columns: minmax(0,1fr); border-radius: 22px; }
+  .account-visual { min-height: 119px; padding: 15px 23px 17px; border-right: 0; border-bottom: 1px solid var(--line); }
+  .account-wordmark { font-size: .88rem; }
+  .account-wordmark img { width: 32px; height: 32px; }
+  .account-product { font-size: 2.16rem; }
+  .account-orbit { width: 174px; inset: 50% auto auto 81%; opacity: .65; }
+  .account-orbit-logo { visibility: hidden; }
+  .account-panel { gap: 22px; padding: 20px clamp(16px, 5vw, 26px) 22px; }
+  .account-title { margin-bottom: 14px; }
+  .account-panel form { gap: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .account-shell, .account-form-view, .account-orbit-edge, .account-orbit-logo, .account-panel form[aria-busy="true"] .account-submit-icon { animation: none; }
+  .auth-switch::before, .account-submit { transition: none; }
+}
 .presence-summary { display: grid; gap: 14px; }
 .presence-reward {
   display: flex;

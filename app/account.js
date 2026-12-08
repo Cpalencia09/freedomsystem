@@ -13,6 +13,8 @@ const Account = (() => {
   );
   const gate = document.getElementById('account-gate');
   const content = document.getElementById('account-content');
+  const panel = content.parentElement;
+  const controls = panel.querySelector('.auth-switch');
   let output;
   let currentSession = null;
   let view = '';
@@ -38,26 +40,38 @@ const Account = (() => {
   function render(mode, message = '') {
     view = mode;
     gate.hidden = false;
-    const email = '<label class="f"><span>Correo</span><input name="email" type="email" autocomplete="username" required></label>';
+    const email = '<label class="account-field"><span>Correo electrónico</span><input name="email" type="email" autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false" placeholder="tu@correo.com" required></label>';
     const title = { login: 'Iniciar sesión', signup: 'Crea tu cuenta', invite: 'Activa tu cuenta', recovery: 'Nueva contraseña', request: 'Recuperar contraseña', unavailable: 'Acceso no disponible' };
-    const password = (autocomplete, label) => `<label class="f"><span>${label}</span><input name="password" type="password" autocomplete="${autocomplete}" ${autocomplete === 'new-password' ? 'minlength="8"' : ''} required></label>`;
-    const name = '<label class="f"><span>Nombre o apodo</span><input name="name" maxlength="32" autocomplete="nickname" required></label>';
+    const password = autocomplete => `<div class="account-field">
+      <label for="account-password">Contraseña</label>
+      <div class="account-password"><input id="account-password" name="password" type="password"
+        autocomplete="${autocomplete}" ${autocomplete === 'new-password' ? 'minlength="8" aria-describedby="account-password-hint"' : ''} required>
+        <button type="button" class="account-reveal" data-account-reveal aria-controls="account-password" aria-label="Mostrar contraseña">Mostrar</button>
+      </div>
+      ${autocomplete === 'new-password' ? '<small id="account-password-hint">Mínimo 8 caracteres.</small>' : ''}
+    </div>`;
+    const name = '<label class="account-field"><span>Nombre o apodo</span><input name="name" maxlength="32" autocomplete="nickname" placeholder="Tu nombre" required></label>';
     const back = '<button type="button" class="account-text" data-account-view="login">Volver a iniciar sesión</button>';
+    const action = label => `<button type="submit" class="account-submit">${label}<span class="account-submit-icon" aria-hidden="true">↗</span></button>`;
     let body;
     if (mode === 'login') {
-      body = `<form>${email}${password('current-password', 'Contraseña')}<button class="btn">Entrar</button></form>
-        <div class="account-actions"><button type="button" class="account-text" data-account-view="signup">Registrarme</button>
-        <button type="button" class="account-text" data-account-view="request">Olvidé mi contraseña</button></div>`;
+      body = `<form>${email}${password('current-password')}${action('Entrar')}</form>
+        <button type="button" class="account-text" data-account-view="request">Olvidé mi contraseña</button>`;
     } else if (mode === 'signup') {
-      body = `<form>${name}${email}${password('new-password', 'Contraseña de al menos 8 caracteres')}<button class="btn">Crear cuenta</button></form>${back}`;
+      body = `<form>${name}${email}${password('new-password')}${action('Crear cuenta')}</form>`;
     } else if (mode === 'request') {
-      body = `<form>${email}<button class="btn">Enviar enlace</button></form>${back}`;
+      body = `<form>${email}${action('Enviar enlace')}</form>${back}`;
     } else if (mode === 'unavailable') {
-      body = '<button type="button" class="btn" data-account-reload>Reintentar</button>';
+      body = '<button type="button" class="account-submit" data-account-reload>Reintentar</button>';
     } else {
-      body = `<form>${mode === 'invite' ? name : ''}${password('new-password', 'Elige una contraseña de al menos 8 caracteres')}<button class="btn">${mode === 'invite' ? 'Activar mi cuenta' : 'Guardar contraseña'}</button></form><button type="button" class="account-text" data-account-signout>Salir</button>`;
+      body = `<form>${mode === 'invite' ? name : ''}${password('new-password')}${action(mode === 'invite' ? 'Activar mi cuenta' : 'Guardar contraseña')}</form><button type="button" class="account-text" data-account-signout>Salir</button>`;
     }
-    content.innerHTML = `<p class="eyebrow">Freedom System</p><h1 class="h1">${title[mode]}</h1>${body}<p class="account-message" role="status"></p>`;
+    controls.hidden = mode !== 'login' && mode !== 'signup';
+    controls.dataset.mode = mode;
+    for (const button of controls.querySelectorAll('button')) {
+      button.setAttribute('aria-pressed', String(button.dataset.accountView === mode));
+    }
+    content.innerHTML = `<div class="account-form-view"><h1 id="account-title" class="account-title" tabindex="-1">${title[mode]}</h1>${body}<p class="account-message" role="status"></p></div>`;
     content.querySelector('.account-message').textContent = message;
   }
 
@@ -99,9 +113,24 @@ const Account = (() => {
     });
   }
 
-  content.addEventListener('click', async event => {
+  panel.addEventListener('click', async event => {
     const button = event.target.closest('button');
-    if (button?.dataset.accountView) render(button.dataset.accountView);
+    if (button?.dataset.accountView && button.dataset.accountView !== view) {
+      const email = content.querySelector('[name="email"]')?.value;
+      const next = button.dataset.accountView;
+      render(next);
+      const input = content.querySelector('[name="email"]');
+      if (input && email) input.value = email;
+      const control = controls.hidden ? content.querySelector('#account-title') : controls.querySelector('[aria-pressed="true"]');
+      control.focus({ preventScroll: true });
+    }
+    if (button?.hasAttribute('data-account-reveal')) {
+      const input = content.querySelector('#account-password');
+      const show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      button.textContent = show ? 'Ocultar' : 'Mostrar';
+      button.setAttribute('aria-label', show ? 'Ocultar contraseña' : 'Mostrar contraseña');
+    }
     if (button?.hasAttribute('data-account-reload')) location.reload();
     if (button?.hasAttribute('data-account-signout')) {
       button.disabled = true;
@@ -118,7 +147,7 @@ const Account = (() => {
     event.preventDefault();
     const form = event.target, values = new FormData(form);
     const message = content.querySelector('.account-message');
-    const submit = form.querySelector('button[type=submit], button');
+    const submit = form.querySelector('button[type=submit]');
     const mode = view;
     const fields = Object.fromEntries(values);
     const name = fields.name?.trim();
@@ -127,6 +156,9 @@ const Account = (() => {
       return;
     }
     submit.disabled = true;
+    const modeControls = panel.querySelectorAll('[data-account-view]');
+    modeControls.forEach(control => { control.disabled = true; });
+    form.setAttribute('aria-busy', 'true');
     message.textContent = '';
     try {
       if (mode === 'login') {
@@ -164,6 +196,8 @@ const Account = (() => {
       message.textContent = messages[error.code] || 'No se pudo completar la solicitud. Intenta de nuevo.';
     } finally {
       submit.disabled = false;
+      modeControls.forEach(control => { control.disabled = false; });
+      form.removeAttribute('aria-busy');
     }
   });
 

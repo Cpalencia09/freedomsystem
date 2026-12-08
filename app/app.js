@@ -765,6 +765,11 @@ function cuenta() {
         <div id="account-rank-breakdown">${accountRankBreakdown()}</div>
       </section>
     </div>
+    <section class="profile-panel profile-block" id="class-notifications">
+      <div class="profile-card-top"><h2>Notificaciones de clases</h2></div>
+      <p class="profile-muted" data-push-status role="status">Comprobando disponibilidad…</p>
+      <div class="quick" style="margin-top:10px"><button class="btn ghost" type="button" data-push-toggle disabled>Activar notificaciones</button></div>
+    </section>
     <section class="profile-panel profile-settings profile-block">
       <div><h2>Configuración</h2><p class="profile-muted">El diario completo permanece en este navegador.</p></div>
       <div class="profile-settings-actions">
@@ -778,6 +783,7 @@ function cuenta() {
   </div>`;
 }
 bind.cuenta = root => {
+  ClassPush.bind($("#class-notifications", root));
   $("#install-help", root).addEventListener("click", () => showInstallGuide());
   $("#account-signout", root).addEventListener("click", async event => {
     event.target.disabled = true;
@@ -796,17 +802,19 @@ function kpiCard(l, v, s, c = '', spark) {
 /* ---------------- OPERACIONES ---------------- */
 let filter = { q: '', side: 'all' };
 function emoOptions(sel) { return `<option value="">—</option>` + Object.keys(EMOTIONS).map(k => `<option value="${k}" ${k === sel ? 'selected' : ''}>${moodLabel(k)}</option>`).join(''); }
-function tradeForm(t = {}) {
+function tradeForm(t = {}, day = todayISO()) {
   const setups = [...new Set([...DEFAULT_SETUPS, ...store.d.trades.map(x => x.setup).filter(Boolean)])];
   const symbols = [...new Set(store.d.trades.map(x => x.symbol))];
   return `<p class="eyebrow">${t.id ? 'Editar' : 'Nueva'} operación</p><h2 class="h1" id="modal-title" style="font-size:44px">Registro <em>de trade</em></h2>
   <form class="form" id="trade-form" style="margin-top:16px">
-  <label class="f"><span>Fecha</span><input type="date" name="date" required value="${esc(t.date || todayISO())}"></label>
-    <label class="f s1"><span>Hora</span><input type="time" name="time" value="${esc(t.time || nowHM())}"></label>
+  <label class="f"><span>Fecha</span><input type="date" name="date" required value="${esc(t.date || day)}"></label>
     <label class="f s3"><span>Activo</span><input name="symbol" required placeholder="NQ, EURUSD, BTC…" list="dl-sym" value="${esc(t.symbol || '')}" autocomplete="off"><datalist id="dl-sym">${symbols.map(s => `<option value="${esc(s)}">`).join('')}</datalist></label>
     <div class="f s3"><span>Dirección</span><div class="side">
       <input type="radio" name="side" id="sl" value="long" ${t.side !== 'short' ? 'checked' : ''}><label for="sl">▲ Compra</label>
       <input type="radio" name="side" id="ss" value="short" ${t.side === 'short' ? 'checked' : ''}><label for="ss">▼ Venta</label></div></div>
+    <label class="f s3"><span>Resultado neto (USD)</span><input type="number" step="any" name="pnl" required value="${esc(t.pnl ?? '')}" placeholder="Ej. 120 o -45"></label>
+    <details class="f s6 journal-trade-details"><summary>Detalles opcionales</summary><div class="form">
+    <label class="f s1"><span>Hora</span><input type="time" name="time" value="${esc(t.time || nowHM())}"></label>
     <label class="f s3"><span>Setup / estrategia</span><input name="setup" list="dl-setup" value="${esc(t.setup || '')}" placeholder="Ruptura, pullback…"><datalist id="dl-setup">${setups.map(s => `<option value="${esc(s)}">`).join('')}</datalist></label>
     <label class="f"><span>Entrada</span><input type="number" step="any" name="entry" value="${esc(t.entry ?? '')}"></label>
     <label class="f"><span>Salida</span><input type="number" step="any" name="exit" value="${esc(t.exit ?? '')}"></label>
@@ -814,12 +822,12 @@ function tradeForm(t = {}) {
     <label class="f"><span>Tamaño</span><input type="number" step="any" name="qty" value="${esc(t.qty ?? 1)}"></label>
     <label class="f"><span>Valor por punto</span><input type="number" step="any" name="mult" value="${esc(t.mult ?? 1)}" title="Futuros: NQ=20, ES=50, MNQ=2…"></label>
     <label class="f"><span>Comisiones</span><input type="number" step="any" name="fees" value="${esc(t.fees ?? 0)}"></label>
-    <label class="f s3"><span>Resultado neto (USD)</span><input type="number" step="any" name="pnl" required value="${esc(t.pnl ?? '')}" placeholder="se calcula solo"></label>
     <label class="f s3"><span>Múltiplo R</span><input name="rview" readonly value="${isFinite(t.r) && t.r !== null ? num(t.r) + ' R' : '—'}"></label>
     <label class="f s3"><span>Emoción antes</span><select name="emoBefore">${emoOptions(t.emoBefore || lastEmotion()?.emo)}</select></label>
     <label class="f s3"><span>Emoción después</span><select name="emoAfter">${emoOptions(t.emoAfter)}</select></label>
     <label class="f s6"><span>Notas · qué viste, qué aprendiste</span><textarea name="notes" placeholder="Contexto, gestión, errores…">${esc(t.notes || '')}</textarea></label>
     <label class="check f s6"><input type="checkbox" name="plan" ${t.plan !== false ? 'checked' : ''}> Respeté mi plan de trading (entrada, stop y tamaño)</label>
+    </div></details>
     <div class="f s6" style="flex-direction:row;gap:10px;justify-content:flex-end"><button type="button" class="btn ghost" data-close>Cancelar</button><button class="btn">${t.id ? 'Guardar cambios' : 'Registrar operación'}</button></div>
   </form>`;
 }
@@ -862,52 +870,101 @@ function openTradeForm(t) {
     });
   });
 }
+let journalClasses = { rows: [], month: "", scheduler: false, error: false };
+
 function operaciones() {
-  let list = trades().reverse();
-  const q = filter.q.toLowerCase();
-  if (q) list = list.filter(t => [t.symbol, t.setup, t.notes].join(' ').toLowerCase().includes(q));
-  if (filter.side !== 'all') list = list.filter(t => (filter.side === 'win' ? t.pnl > 0 : filter.side === 'loss' ? t.pnl < 0 : t.side === filter.side));
-  const s = stats(list);
-  return `<div class="head"><div><p class="eyebrow">Diario de trading</p><h1 class="h1">Tus <em>operaciones</em></h1><p class="lead">Cada registro alimenta el análisis y te muestra qué emoción te cuesta dinero.</p></div>
-    <div class="quick"><button class="btn" data-act="new-trade">＋ Nueva operación</button><button class="btn ghost" data-act="export">⇩ CSV</button><button class="btn ghost" data-act="backup">⇩ Copia</button><label class="btn ghost" style="cursor:pointer">⇧ Restaurar<input type="file" accept=".json" data-act="restore" hidden></label></div></div>
-  <div class="card" style="margin-bottom:18px;display:flex;gap:14px;flex-wrap:wrap;align-items:center">
-    <label class="f" style="flex:1;min-width:220px"><input type="search" id="q" placeholder="Buscar activo, setup o nota…" value="${esc(filter.q)}"></label>
-    <div class="seg" id="seg-side">${[['all', 'Todas'], ['win', 'Ganadoras'], ['loss', 'Perdedoras'], ['long', 'Compras'], ['short', 'Ventas']].map(([k, l]) => `<button data-k="${k}" class="${filter.side === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-    <span class="mono" style="font-size:13px">${s.n} ops · <b class="${cls(s.net)}">${money(s.net)}</b> · ${pct(s.wr)}</span>
-  </div>
-  <div class="card" style="padding:0">${list.length ? `<div class="table-wrap" style="border:0"><table>
-    <thead><tr><th>Fecha</th><th>Activo</th><th>Dir.</th><th>Setup</th><th>Entrada → Salida</th><th>R</th><th>Emoción</th><th>Plan</th><th style="text-align:right">Resultado</th><th></th></tr></thead>
-    <tbody>${list.map(t => `<tr data-id="${esc(t.id)}" style="cursor:pointer">
-      <td class="mono" style="font-size:12.5px">${esc(t.date)}<br><span class="mut">${esc(t.time)}</span></td>
-      <td><b>${esc(t.symbol)}</b></td><td><span class="tag ${t.side === 'long' ? 'long' : 'short'}">${t.side === 'long' ? '▲ Compra' : '▼ Venta'}</span></td>
-      <td>${esc(t.setup) || '<span class="mut">—</span>'}</td>
-      <td class="mono" style="font-size:12.5px">${esc(t.entry ?? '—')} → ${esc(t.exit ?? '—')}</td>
-      <td class="mono ${cls(t.r)}">${t.r != null ? num(t.r) + 'R' : '—'}</td>
-      <td style="font-size:18px" title="${EMOTIONS[t.emoBefore]?.n || ''} → ${EMOTIONS[t.emoAfter]?.n || ''}">${EMOTIONS[t.emoBefore]?.e || '·'}<span class="mut" style="font-size:11px"> → </span>${EMOTIONS[t.emoAfter]?.e || '·'}</td>
-      <td>${t.plan ? '<span class="pos">✔</span>' : '<span class="neg">✘</span>'}</td>
-      <td class="mono ${cls(t.pnl)}" style="text-align:right;font-weight:600">${money(t.pnl)}</td>
-      <td><button class="icon-btn" data-del="${esc(t.id)}" aria-label="Borrar">🗑</button></td></tr>`).join('')}</tbody></table></div>`
-    : `<div class="empty"><b>Sin operaciones</b>${store.d.trades.length ? 'Ningún resultado con ese filtro.' : 'Registra tu primera operación.'}
-      <div class="quick" style="justify-content:center;margin-top:14px"><button class="btn" data-act="new-trade">＋ Registrar</button></div></div>`}</div>`;
+  return Journal.render(trades(), journalClasses.rows, journalClasses);
 }
-bind.operaciones = root => {
-  const q = $('#q', root);
-  q?.addEventListener('input', () => { filter.q = q.value; const pos = q.selectionStart; rerender(); const n = $('#q'); n.focus(); n.setSelectionRange(pos, pos); });
-  $('#seg-side', root)?.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { filter.side = b.dataset.k; rerender(); } });
-  $('tbody', root)?.addEventListener('click', e => {
-    const del = e.target.closest('[data-del]');
-    if (del) {
-      e.stopPropagation();
-      const trade = store.d.trades.find(t => t.id === del.dataset.del);
-      if (trade && confirm('¿Borrar esta operación? No se puede deshacer.')) {
-        store.d.trades = store.d.trades.filter(t => t.id !== trade.id);
-        if (trade.rankTracked) queueRankOperation(trade.id, null);
-        store.save(); rerender(); toast('Operación borrada');
-      }
-      return;
+
+async function refreshJournal(force = false) {
+  const state = journalClasses, owner = accountUser;
+  if (!appReady || !owner || current !== "operaciones" || state.loading) return;
+  const day = Journal.selected();
+  const month = day.slice(0, 7) + "-01";
+  if (!force && state.month === month && Date.now() - state.loadedAt < 30000) return;
+  state.loading = true;
+  const before = JSON.stringify([state.rows, state.scheduler, state.error]);
+  try {
+    const [rows, scheduler] = await Promise.all([
+      Account.calendarClasses(month, Journal.monthMove(day, 1)),
+      Account.canSchedule(owner.id).catch(() => false),
+    ]);
+    if (state !== journalClasses) return;
+    state.rows = rows;
+    state.scheduler = scheduler;
+    state.error = false;
+  } catch { if (state === journalClasses) state.error = true; }
+  finally {
+    state.loading = false;
+    state.month = month;
+    state.loadedAt = Date.now();
+    if (state === journalClasses && current === "operaciones") {
+      if (Journal.selected().slice(0, 7) !== month.slice(0, 7)) refreshJournal();
+      else if ($("#modal").hidden && before !== JSON.stringify([state.rows, state.scheduler, state.error])) rerender();
     }
-    const tr = e.target.closest('tr[data-id]'); if (tr) openTradeForm(store.d.trades.find(t => t.id === tr.dataset.id));
+  }
+}
+
+function scheduleClass(day) {
+  if (!journalClasses.scheduler) return;
+  const id = crypto.randomUUID();
+  const baseDay = day < Rank.day(Date.now()) ? Rank.day(Date.now()) : day;
+  openModal(`<h2 class="h1" id="modal-title">Agendar clase</h2>
+    <form class="form journal-class-form"><label class="f s6"><span>Título</span><input name="title" maxlength="80" required></label>
+    <label class="f s3"><span>Comienza · Caracas</span><input type="datetime-local" name="start" required value="${baseDay}T09:00"></label>
+    <label class="f s3"><span>Termina · Caracas</span><input type="datetime-local" name="end" required value="${baseDay}T10:00"></label>
+    <div class="f s6"><button class="btn" type="submit">Publicar clase</button><p class="account-message" role="status"></p></div></form>`, root => {
+    const form = $("form", root);
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      const owner = accountUser;
+      const fields = Object.fromEntries(new FormData(form));
+      const button = $("button", form), status = $("[role=status]", form);
+      const title = fields.title.trim();
+      const start = Date.parse(fields.start + ":00-04:00"), end = Date.parse(fields.end + ":00-04:00");
+      if (!title || !(start > Date.now() && end > start)) {
+        status.textContent = "Escribe un título y elige un horario futuro con una hora de finalización posterior.";
+        return;
+      }
+      button.disabled = true;
+      try {
+        await Account.classNotification({ action: "publish", id, title, start: new Date(start).toISOString(), end: new Date(end).toISOString() });
+        if (owner !== accountUser) return;
+        closeModal();
+        const hash = "#operaciones/" + Rank.day(start);
+        if (location.hash !== hash) location.hash = hash;
+        journalClasses.loadedAt = 0;
+        await refreshJournal(true);
+        toast("Clase publicada en el calendario.");
+      } catch {
+        if (owner === accountUser) status.textContent = "No se pudo publicar la clase. Intenta de nuevo.";
+      } finally { button.disabled = false; }
+    });
   });
+}
+
+bind.operaciones = root => {
+  const journal = $(".journal", root);
+  journal.addEventListener("click", event => {
+    const control = event.target.closest("[data-journal-trade], [data-journal-edit], [data-journal-class], [data-journal-delete]");
+    if (!control) return;
+    const { journalTrade, journalEdit, journalClass, journalDelete } = control.dataset;
+    const day = Journal.selected();
+    if (journalTrade !== undefined) openTradeForm(undefined, day);
+    if (journalClass !== undefined) scheduleClass(day);
+    if (journalEdit) { const trade = store.d.trades.find(item => item.id === journalEdit); if (trade) openTradeForm(trade); }
+    if (journalDelete) {
+      const trade = store.d.trades.find(item => item.id === journalDelete);
+      if (trade && confirm("¿Borrar esta operación? No se puede deshacer.")) {
+        store.d.trades = store.d.trades.filter(item => item.id !== trade.id);
+        if (trade.rankTracked) queueRankOperation(trade.id, null);
+        store.save();
+        rerender();
+        toast("Operación borrada");
+      }
+    }
+  });
+  refreshJournal();
   $('[data-act=restore]', root)?.addEventListener('change', e => {
     const file = e.target.files[0]; if (!file) return;
     const owner = accountUser;
@@ -917,6 +974,12 @@ bind.operaciones = root => {
       .catch(() => toast('Ese archivo no es una copia válida'));
   });
 };
+
+
+window.addEventListener("online", () => refreshJournal(true));
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshJournal(true); });
+setInterval(() => { if (!document.hidden) refreshJournal(true); }, 45000);
+navigator.serviceWorker?.addEventListener("message", event => { if (event.data?.type === "class-published") refreshJournal(true); });
 
 /* ---------------- ANÁLISIS ---------------- */
 let period = 'all', calMonth = null;
@@ -1293,6 +1356,7 @@ Account.start(user => {
   accountUser = user;
   renderedRoute = null;
   rankState = user ? { owner: user.id } : null;
+  journalClasses = { rows: [], month: "", scheduler: false, error: false };
   presence = null;
   presencePending = false;
   presenceBusy = false;

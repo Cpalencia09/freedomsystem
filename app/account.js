@@ -203,7 +203,27 @@ const Account = (() => {
 
   return {
     start,
+    async calendarClasses(day, followingMonth) {
+      const { data, error } = await sdk.from('trading_classes').select('id,title,opens_at,closes_at')
+        .eq('cancelled', false).gte('opens_at', day + 'T00:00:00-04:00')
+        .lt('opens_at', followingMonth + 'T00:00:00-04:00').order('opens_at')
+        .abortSignal(AbortSignal.timeout(10000));
+      if (error) throw error;
+      return data;
+    },
+    async canSchedule(userId) {
+      const { data, error } = await sdk.from('class_schedulers').select('user_id').eq('user_id', userId).maybeSingle()
+        .abortSignal(AbortSignal.timeout(10000));
+      if (error) throw error;
+      return !!data;
+    },
+    async classNotification(body) {
+      const { data, error } = await sdk.functions.invoke('class-notify', { body });
+      if (error) throw error;
+      return data;
+    },
     async signOut() {
+      await ClassPush.disconnect();
       const { error } = await sdk.auth.signOut({ scope: 'local' });
       if (error) throw error;
     },

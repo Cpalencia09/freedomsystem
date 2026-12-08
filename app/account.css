@@ -175,6 +175,28 @@ body:has(.account-gate:not([hidden])) .app-update[hidden] { display: none; }
 .account-panel .account-message:not(:empty) { padding: 9px 11px; border: 1px solid var(--line2); border-radius: 9px; color: var(--tx2); font-size: .83rem; }
 .account-text { margin-top: 5px; text-align: left; color: var(--g); text-underline-offset: 4px; min-height: 44px; font: 600 .82rem var(--f-head); }
 .account-text:hover { text-decoration: underline; }
+.push-welcome {
+  inset: 0;
+  margin: auto;
+  width: min(calc(100% - 28px), 470px);
+  max-height: calc(100% - 24px);
+  padding: clamp(20px, 5vw, 34px);
+  overflow: auto;
+  border: 1px solid var(--line2);
+  border-radius: 22px;
+  background: radial-gradient(ellipse at 0 0, #294638, #172320 55%, #131b1a);
+  box-shadow: 0 28px 75px #0008, inset 0 1px #ffffff1a;
+  color: var(--tx);
+}
+.push-welcome[open] { display: grid; gap: 12px; animation: account-arrive .42s var(--ease) both; }
+.push-welcome::backdrop { background: #0a100fd9; }
+.push-welcome img { border: 1px solid var(--line2); border-radius: 12px; }
+.push-welcome h1 { font: 700 clamp(1.8rem, 8vw, 2.65rem)/.98 var(--f-head); letter-spacing: -.055em; }
+.push-welcome p { color: var(--tx2); }
+.push-welcome-status { padding: 10px 12px; background: #10161688; border: 1px solid var(--line); border-radius: 9px; font-size: .81rem; }
+.push-welcome-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.push-welcome-actions button { min-height: 44px; }
+.push-welcome-actions button:disabled { opacity: .55; cursor: default; transform: none; box-shadow: none; }
 @keyframes account-arrive { from { opacity: .35; transform: translateY(7px); } to { opacity: 1; transform: translateY(0); } }
 @media (max-width: 720px) {
   .account-gate { padding-inline: 14px; }
@@ -190,6 +212,7 @@ body:has(.account-gate:not([hidden])) .app-update[hidden] { display: none; }
   .account-panel form { gap: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .push-welcome[open] { animation: none; }
   .account-shell, .account-form-view, .account-orbit-edge, .account-orbit-logo, .account-panel form[aria-busy="true"] .account-submit-icon { animation: none; }
   .auth-switch::before, .account-submit { transition: none; }
 }

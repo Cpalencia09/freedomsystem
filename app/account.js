@@ -168,7 +168,7 @@ const Account = (() => {
         const { data, error } = await sdk.auth.signUp({
           email: fields.email.trim(),
           password: fields.password,
-          options: { data: { display_name: name }, emailRedirectTo: appUrl },
+          options: { data: { display_name: name, class_push_onboarding: true }, emailRedirectTo: appUrl },
         });
         if (error) throw error;
         if (!data.session) {

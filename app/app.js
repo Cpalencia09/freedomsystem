@@ -1347,9 +1347,47 @@ function removeLegacyExamples() {
 }
 
 /* ---------------- Inicio ---------------- */
+let stopPushWelcome = null;
+function startSignedInApp() {
+  $('#app').hidden = false;
+  removeLegacyExamples();
+  syncSoundBtn();
+  route();
+  stopBoot = boot();
+}
+
+function showPushWelcome(user) {
+  const dialog = $('#push-welcome');
+  if (typeof dialog.showModal !== 'function') {
+    startSignedInApp();
+    return null;
+  }
+  const controller = new AbortController();
+  const options = { signal: controller.signal };
+  const dismiss = () => { if (dialog.open) dialog.close(); };
+  dialog.addEventListener('cancel', event => {
+    if ($('[data-push-skip]', dialog).disabled) event.preventDefault();
+  }, options);
+  dialog.addEventListener('close', () => {
+    controller.abort();
+    if (accountUser !== user) return;
+    store.d.pushWelcomeSeen = true;
+    store.save();
+    startSignedInApp();
+  }, { ...options, once: true });
+  $('[data-push-skip]', dialog).addEventListener('click', dismiss, options);
+  dialog.showModal();
+  ClassPush.bind(dialog, { onEnabled: dismiss });
+  return () => {
+    controller.abort();
+    dismiss();
+  };
+}
+
 Account.start(user => {
   if (user?.id === accountUser?.id && user) return;
   appReady = false;
+  stopPushWelcome?.();
   stopBoot?.();
   closeModal();
   activeGame?.close();
@@ -1363,14 +1401,13 @@ Account.start(user => {
   presenceError = false;
   presenceAttemptDay = '';
   store.use(user);
-  $('#app').hidden = !user;
+  $('#app').hidden = true;
   if (!user) {
     $('#view').innerHTML = '';
     document.body.classList.remove('booting');
     return;
   }
-  removeLegacyExamples();
-  syncSoundBtn();
-  route();
-  stopBoot = boot();
+  if (user.user_metadata?.class_push_onboarding === true && !store.d.pushWelcomeSeen) {
+    stopPushWelcome = showPushWelcome(user);
+  } else startSignedInApp();
 });

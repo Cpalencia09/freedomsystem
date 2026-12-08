@@ -245,3 +245,108 @@ body:has(.account-gate:not([hidden])) .app-update[hidden] { display: none; }
 .install-steps li { padding-inline-start: 4px; }
 .install-steps li::marker { color: var(--g); font-weight: 700; }
 .install-steps strong { color: var(--tx); }
+
+/* Resumen de la cuenta */
+.profile-home { max-width: 1120px; gap: 16px; }
+.profile-heading, .profile-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px 14px; flex-wrap: wrap; }
+.profile-heading h1 { font: 700 clamp(1.9rem, 5vw, 3.2rem)/1.05 var(--f-head); letter-spacing: -.065em; }
+.profile-heading .chip, .profile-link { min-height: 44px; display: inline-flex; align-items: center; }
+.profile-hero, .profile-panel {
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: linear-gradient(145deg, #1b2724, var(--bg2) 85%);
+  box-shadow: inset 0 1px #ffffff0c, 0 17px 39px -31px #000;
+}
+.profile-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  grid-template-columns: minmax(0,1.1fr) minmax(0,1fr);
+  gap: clamp(16px, 3vw, 35px);
+  align-items: center;
+  padding: clamp(18px, 3.5vw, 40px);
+  border-color: var(--line2);
+  background: radial-gradient(ellipse at 8% 20%, #2c453a, #1a2722 46%, #131c1a 77%);
+}
+.profile-hero::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(#aaf5d320 1px, transparent 1px), linear-gradient(90deg, #aaf5d320 1px, transparent 1px);
+  background-size: 28px 28px;
+  mask-image: radial-gradient(ellipse at 5% 15%, #000, transparent 69%);
+}
+.profile-identity { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 15px 18px; }
+.profile-identity > div { min-width: 0; flex: 1 1 170px; }
+.profile-identity h2 { font: 700 clamp(1.55rem, 4vw, 2.9rem)/1.05 var(--f-head); letter-spacing: -.055em; }
+.profile-identity h2, .profile-identity p { overflow-wrap: anywhere; }
+.profile-identity p { margin-top: 5px; color: var(--tx2); }
+.profile-identity .profile-since { color: var(--tx3); font-size: .76rem; }
+.profile-avatar {
+  display: grid;
+  place-items: center;
+  width: clamp(52px, 7vw, 76px);
+  aspect-ratio: 1;
+  flex: none;
+  border: 1px solid var(--line2);
+  border-radius: 24%;
+  background: linear-gradient(150deg, #3a584a, #182721);
+  box-shadow: inset 0 1px #ffffff24, 0 12px 29px #0004;
+  color: var(--g);
+  font: 700 clamp(1.15rem, 3vw, 1.7rem) var(--f-head);
+}
+.profile-rank-panel { min-width: 0; padding: clamp(13px, 2vw, 20px); border: 1px solid var(--line2); border-radius: 15px; background: #101917bd; }
+.profile-card-top h2, .profile-settings h2 { font: 700 1.04rem var(--f-head); letter-spacing: -.02em; }
+.profile-link { gap: 6px; color: var(--g); font: 650 .8rem var(--f-head); }
+.profile-link:hover { text-decoration: underline; text-underline-offset: 4px; }
+.profile-rank { display: grid; gap: 9px; }
+.profile-rank-top { display: flex; align-items: center; gap: 12px; }
+.profile-rank-top .rank-badge { width: 45px; height: 52px; }
+.profile-rank-top h3 { font: 700 1.65rem/1.1 var(--f-head); color: var(--rank-color); letter-spacing: -.04em; }
+.profile-rank-top p, .profile-meter p, .profile-run, .profile-muted { color: var(--tx2); font-size: .81rem; }
+.profile-meter progress {
+  display: block;
+  width: 100%;
+  height: 8px;
+  margin-block: 4px 6px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--panel2);
+  accent-color: var(--rank-color);
+  overflow: hidden;
+}
+.profile-meter progress::-webkit-progress-bar { background: var(--panel2); }
+.profile-meter progress::-webkit-progress-value { background: var(--rank-color); border-radius: 10px; }
+.profile-meter progress::-moz-progress-bar { background: var(--rank-color); border-radius: 10px; }
+.profile-meter b, .profile-run b { color: var(--tx); }
+.profile-run { border-top: 1px solid var(--line); padding-top: 9px; }
+.profile-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 14px; }
+.profile-panel { padding: clamp(14px, 2vw, 23px); }
+.profile-panel .profile-card-top { margin-bottom: 8px; }
+.profile-today { font-size: .8rem; font-weight: 650; }
+.profile-stats { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; margin: 12px 0; }
+.profile-stats > div { padding: 8px; border: 1px solid var(--line); border-radius: 9px; background: #10161688; }
+.profile-stats dt { color: var(--tx2); font-size: .68rem; }
+.profile-stats dd { margin: 2px 0 0; font: 700 clamp(1rem,3vw,1.35rem) var(--f-head); }
+.profile-stats small { color: var(--tx2); font-size: .62em; }
+.profile-points > div { display: flex; justify-content: space-between; gap: 10px; padding-block: 7px; border-bottom: 1px solid var(--line); }
+.profile-points > div:last-child { border-bottom: 0; }
+.profile-points dt { color: var(--tx2); font-size: .82rem; }
+.profile-points dd { margin: 0; color: var(--g); font: 650 .82rem var(--f-mono); }
+.profile-settings { display: grid; gap: 11px; }
+.profile-settings-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.profile-settings-actions .btn { min-height: 44px; }
+.profile-settings .account-message:empty { display: none; }
+.profile-signout.btn { color: #ffc0c7; }
+.view-enter .profile-block { animation: account-arrive .48s var(--ease) both; }
+.view-enter .profile-grid .profile-block { animation-delay: .06s; }
+.view-enter .profile-grid .profile-block + .profile-block { animation-delay: .12s; }
+@media (max-width: 720px) {
+  .profile-hero, .profile-grid { grid-template-columns: minmax(0,1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .view-enter .profile-block { animation: none; }
+}

@@ -545,14 +545,33 @@ function refreshRankView() {
   else if (current === 'inicio') {
     const panel = $('#home-rank-status');
     if (panel) panel.innerHTML = rankCard();
+  } else if (current === 'cuenta') {
+    const summary = $('#account-rank-summary');
+    const breakdown = $('#account-rank-breakdown');
+    if (summary) summary.innerHTML = accountRankSummary();
+    if (breakdown) breakdown.innerHTML = accountRankBreakdown();
   }
+}
+const rankPointSources = [
+  ['Días activos', 'visits'],
+  ['Constancia', 'consistency'],
+  ['Pausas en juegos', 'games'],
+  ['Diario', 'journal'],
+  ['Bono positivo', 'positive'],
+];
+const pointsFormat = new Intl.NumberFormat('es-VE');
+function rankMeter(progress) {
+  const { level, next, score } = progress;
+  if (!next) return '<p>Alcanzaste el rango más alto.</p>';
+  return `<progress value="${score - level.min}" max="${next.min - level.min}" aria-label="Progreso al rango ${next.name}"></progress>
+    <p>Te faltan ${pointsFormat.format(next.min - score)} puntos para <b>${next.name}</b>.</p>`;
 }
 function rango(){
   const p=rankState?.progress;
-  const breakdown=p?`<dl class="rank-breakdown">${[['Días activos','visits'],['Constancia','consistency'],['Pausas en juegos','games'],['Diario','journal'],['Bono positivo','positive']].map(([label,key])=>`<div><dt>${label}</dt><dd>+${p.breakdown[key]}</dd></div>`).join('')}</dl>`:'';
+  const breakdown=p?`<dl class="rank-breakdown">${rankPointSources.map(([label,key])=>`<div><dt>${label}</dt><dd>+${p.breakdown[key]}</dd></div>`).join('')}</dl>`:'';
   return `<div class="head"><div><p class="eyebrow">Freedom System</p><h1 class="h1">Mi rango</h1><p class="lead">Progreso personal de tu cuenta</p></div><a class="btn ghost" href="#inicio">Volver a Inicio</a></div>
   <div class="gym-home">${p?`<section class="card rank-profile" style="--metal:${p.level.color}">${rankBadge(p.level)}<div><p class="eyebrow">${esc(accountUser.user_metadata?.display_name || 'Tu cuenta')}</p><h2>${p.level.name}</h2><p><b>${p.score} puntos</b> · ${rankStreak(p.streak)}</p>
-    ${p.next?`<progress value="${p.score-p.level.min}" max="${p.next.min-p.level.min}" aria-label="Progreso al rango ${p.next.name}"></progress><p>Te faltan ${p.next.min-p.score} puntos para ${p.next.name}.</p>`:'<p>Alcanzaste el rango más alto.</p>'}</div>${breakdown}</section>`:
+    ${rankMeter(p)}</div>${breakdown}</section>`:
   `<section class="card gym-home-card"><p role="status">${rankState?.error?'No se pudo cargar tu rango.':'Cargando tu rango…'}</p></section>`}
   ${rankState?.error?`<div><button class="btn ghost" type="button" id="rank-retry">Actualizar rango</button></div>`:''}
   <section class="card gym-home-card"><h2 class="h2">Rangos</h2><div class="rank-levels">${Rank.levels.map((level,i)=>`<div class="rank-tier ${p?.index===i?'rank-current':''}" style="--metal:${level.color}">${rankBadge(level)}<strong>${level.name}</strong><small>${level.min} pts${p?.index===i?' · Tu rango':''}</small></div>`).join('')}</div></section>
@@ -566,7 +585,7 @@ bind.rango = root => {
   $('#rank-retry',root)?.addEventListener('click',syncRank);
 };
 
-let presence = null, presencePending = false, presenceBusy = false, presenceAttemptDay = "";
+let presence = null, presencePending = false, presenceBusy = false, presenceError = false, presenceAttemptDay = "";
 const weekday = new Intl.DateTimeFormat("es-VE", {weekday:"short", timeZone:"UTC"});
 const weekDates = new Intl.DateTimeFormat("es-VE", {dateStyle:"full", timeZone:"UTC"});
 
@@ -607,6 +626,9 @@ function refreshPresenceView() {
   else if (current === "inicio") {
     const summary = $("#home-presence");
     if (summary) summary.textContent = attendanceSummary();
+  } else if (current === "cuenta") {
+    const panel = $("#account-presence-summary");
+    if (panel) panel.innerHTML = accountPresenceSummary();
   }
 }
 
@@ -634,11 +656,17 @@ async function checkPresence() {
     const data = await Account.presence("claim");
     if (owner !== accountUser) return;
     presenceAttemptDay = day;
+    presenceError = false;
     if (presence?.today !== data.today || !presence.marked) presence = data;
     presencePending = data.claimed && !presence.marked;
     refreshPresenceView();
     showPendingPresence();
-  } catch { /* El registro manual sigue disponible para reintentar. */ }
+  } catch {
+    if (owner === accountUser) {
+      presenceError = true;
+      if (current === "cuenta") refreshPresenceView();
+    }
+  }
   finally { if (owner === accountUser) presenceBusy = false; }
 }
 
@@ -652,6 +680,7 @@ function bindPresence(root) {
     try {
       const data = await Account.presence(marking ? "mark" : "status");
       if (owner !== accountUser) return;
+      presenceError = false;
       if (marking || presence?.today !== data.today || !presence.marked) presence = data;
       if (marking) {
         presencePending = false;
@@ -669,15 +698,84 @@ document.addEventListener("visibilitychange", checkPresence);
 window.addEventListener("online", checkPresence);
 setInterval(checkPresence, 60000);
 
+function accountRankSummary() {
+  const progress = rankState?.progress;
+  if (!progress) return `<p class="profile-muted" role="status">${rankState?.error ? 'No se pudo consultar el rango.' : 'Cargando tu rango…'}</p>`;
+  const { level, score, streak } = progress;
+  return `<div class="profile-rank" style="--rank-color:${level.color}">
+    <div class="profile-rank-top">${rankBadge(level)}
+      <div><h3>${level.name}</h3><p>${pointsFormat.format(score)} puntos de rango</p></div>
+    </div>
+    <div class="profile-meter">${rankMeter(progress)}</div>
+    <p class="profile-run"><b>${streak}</b> ${streak === 1 ? 'día consecutivo entrando' : 'días consecutivos entrando'}</p>
+    ${rankState.error ? '<p class="profile-muted" role="status">Mostrando el último rango consultado.</p>' : ''}
+  </div>`;
+}
+
+function accountRankBreakdown() {
+  const progress = rankState?.progress;
+  if (!progress) return `<p class="profile-muted" role="status">${rankState?.error ? 'El desglose de puntos no está disponible.' : 'Cargando tus puntos…'}</p>`;
+  return `<dl class="profile-points">${rankPointSources.map(([label, key]) => `<div><dt>${label}</dt><dd>+${pointsFormat.format(progress.breakdown[key])}</dd></div>`).join('')}</dl>`;
+}
+
+function accountPresenceSummary() {
+  const latest = presence;
+  if (!latest) return `<p class="profile-muted" role="status">${presenceError ? 'No se pudo consultar la asistencia.' : 'Cargando tu asistencia…'}</p>`;
+  const today = Rank.day(Date.now());
+  const isToday = latest.today === today;
+  return `<p class="profile-today ${isToday && latest.marked ? 'pos' : ''}">${isToday ? latest.marked ? '✓ Asistencia confirmada hoy' : 'Asistencia de hoy pendiente' : 'Última asistencia consultada'}</p>
+    <dl class="profile-stats">
+      <div><dt>Racha actual</dt><dd>${latest.streak} <small>${latest.streak === 1 ? 'día' : 'días'}</small></dd></div>
+      <div><dt>Mejor racha</dt><dd>${latest.best} <small>${latest.best === 1 ? 'día' : 'días'}</small></dd></div>
+      <div><dt>Asistencias</dt><dd>${latest.total}</dd></div>
+    </dl>
+    ${weekOfPresence(latest)}`;
+}
+
 function cuenta() {
-  const name = accountUser.user_metadata?.display_name;
+  const displayName = accountUser.user_metadata?.display_name;
+  const name = (typeof displayName === 'string' && displayName.trim()) || 'Trader';
+  const initials = name.split(/\s+/u).slice(0, 2).map(word => Array.from(word)[0]).join('').toLocaleUpperCase('es');
+  const joined = Date.parse(accountUser.created_at);
+  const memberSince = Number.isFinite(joined)
+    ? new Intl.DateTimeFormat('es-VE', { month: 'long', year: 'numeric', timeZone: 'America/Caracas' }).format(joined)
+    : '';
   const legacy = readLocalData(KEY);
   const hasLegacy = legacy.trades?.length || legacy.emotions?.length || legacy.zen?.length || legacy.rankProfile;
-  return `<div class="head"><div><p class="eyebrow">Freedom System</p><h1 class="h1">Mi cuenta</h1></div><a class="btn ghost" href="#inicio">Volver a Inicio</a></div>
-  <div class="gym-home"><section class="card gym-home-card"><h2 class="h2">${esc(name || "Sesión activa")}</h2>
-  <p>${esc(accountUser.email)}</p><p>Tu asistencia y tu rango se sincronizan con esta cuenta. El diario completo se guarda en este navegador.</p>
-  ${hasLegacy ? '<div><button class="btn ghost" type="button" id="backup-old-data">Descargar datos de la versión anterior</button></div><p>Puedes importar esa copia en Operaciones → Restaurar.</p>' : ""}
-  <div class="quick"><a class="btn ghost" href="#rango">Mi rango</a><button class="btn ghost" type="button" id="install-help">Cómo instalar la app</button><button class="btn ghost" type="button" id="account-signout">Cerrar sesión</button></div><p class="account-message" role="status"></p></section></div>`;
+  return `<div class="gym-home profile-home">
+    <header class="profile-heading"><h1>Mi cuenta</h1><a class="chip" href="#inicio">Volver a Inicio</a></header>
+    <section class="profile-hero profile-block">
+      <div class="profile-identity">
+        <span class="profile-avatar" aria-hidden="true">${esc(initials)}</span>
+        <div><h2>${esc(name)}</h2><p>${esc(accountUser.email)}</p>
+          ${memberSince ? `<p class="profile-since">Miembro desde ${memberSince}</p>` : ''}</div>
+      </div>
+      <div class="profile-rank-panel">
+        <div class="profile-card-top"><h2>Mi rango</h2><a class="profile-link" href="#rango">Ver rangos <span aria-hidden="true">↗</span></a></div>
+        <div id="account-rank-summary">${accountRankSummary()}</div>
+      </div>
+    </section>
+    <div class="profile-grid">
+      <section class="profile-panel profile-block">
+        <div class="profile-card-top"><h2>Asistencia diaria</h2><a class="profile-link" href="#asistencia">Ver asistencia <span aria-hidden="true">↗</span></a></div>
+        <div id="account-presence-summary">${accountPresenceSummary()}</div>
+      </section>
+      <section class="profile-panel profile-block">
+        <div class="profile-card-top"><h2>Puntos por actividad</h2></div>
+        <div id="account-rank-breakdown">${accountRankBreakdown()}</div>
+      </section>
+    </div>
+    <section class="profile-panel profile-settings profile-block">
+      <div><h2>Configuración</h2><p class="profile-muted">El diario completo permanece en este navegador.</p></div>
+      <div class="profile-settings-actions">
+        <button class="btn ghost" type="button" id="install-help">Cómo instalar la app</button>
+        ${hasLegacy ? '<button class="btn ghost" type="button" id="backup-old-data">Descargar datos anteriores</button>' : ''}
+        <button class="btn ghost profile-signout" type="button" id="account-signout">Cerrar sesión</button>
+      </div>
+      ${hasLegacy ? '<p class="profile-muted">Puedes importar esa copia en Operaciones → Restaurar.</p>' : ''}
+      <p class="account-message" role="status"></p>
+    </section>
+  </div>`;
 }
 bind.cuenta = root => {
   $("#install-help", root).addEventListener("click", () => showInstallGuide());
@@ -1198,6 +1296,7 @@ Account.start(user => {
   presence = null;
   presencePending = false;
   presenceBusy = false;
+  presenceError = false;
   presenceAttemptDay = '';
   store.use(user);
   $('#app').hidden = !user;

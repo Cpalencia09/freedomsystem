@@ -1145,21 +1145,24 @@ const gameCoverArt = {
   plan: '<i></i><i></i><i></i><i></i><i></i><i></i>',
 };
 function gameCover(id) {
+  const game = GAMES[id];
+  if (game.art) return `<div class="art game-cover eg-cover" style="--eg-accent:${game.color};--eg-surface:${game.surface}" aria-hidden="true"><div class="cover-design">${game.art}</div></div>`;
   return Object.hasOwn(gameCoverArt, id)
     ? `<div class="art game-cover cover-${id}" aria-hidden="true"><div class="cover-design">${gameCoverArt[id]}</div></div>`
-    : `<div class="art" aria-hidden="true"><span>${GAMES[id].icon}</span></div>`;
+    : `<div class="art" aria-hidden="true"><span>${game.icon}</span></div>`;
 }
 function gymEntrance(mood) {
   const emotion = Object.hasOwn(EMOTIONS, mood) ? EMOTIONS[mood] : null;
   const related = emotion ? [...new Set([emotion.game, ...Object.keys(GAMES).filter(id => GAMES[id].for.includes(mood))])] : [];
+  const moodLinks = moods => moods.map(id => `<a class="emo" href="#zen/gimnasio/${id}">${moodSignal(id)}<span>${moodLabel(id)}</span><span aria-hidden="true">›</span></a>`).join('');
   return `<div class="head"><div><p class="eyebrow">Gym del Trading</p><h1 class="h1">${emotion ? 'Juegos sugeridos' : '¿Cómo te sientes?'}</h1><p class="lead">${emotion ? moodLabel(mood) : 'Elige la emoción que mejor describe este momento.'}</p></div>
     <a class="btn ghost" href="${emotion ? '#zen/gimnasio' : '#inicio'}">${emotion ? 'Cambiar emoción' : 'Volver a Inicio'}</a></div>
     ${emotion ? `<div class="games">${related.map(id => {
       const game = GAMES[id];
-      return `<article class="card gym-home-card gym-suggested">${Object.hasOwn(gameCoverArt, id) ? gameCover(id) : `<span class="gym-game-icon" aria-hidden="true">${game.icon}</span>`}<h2 class="h2">${game.name}</h2>
+      return `<article class="card gym-home-card gym-suggested">${game.art || Object.hasOwn(gameCoverArt, id) ? gameCover(id) : `<span class="gym-game-icon" aria-hidden="true">${game.icon}</span>`}<h2 class="h2">${game.name}</h2>
       <p>${id === emotion.game ? emotion.why : game.desc}</p><div><button type="button" class="btn" data-play="${id}">Jugar a ${game.name}</button></div></article>`;
     }).join('')}</div><div class="quick"><a class="btn ghost" href="#zen">Ver todos los juegos</a></div>` :
-    `<div class="card"><div class="gym-moods">${featuredMoods.map(id => `<a class="emo" href="#zen/gimnasio/${id}">${moodSignal(id)}<span>${moodLabel(id)}</span><span aria-hidden="true">›</span></a>`).join('')}</div></div>`}`;
+    `<div class="card"><div class="gym-moods">${moodLinks(featuredMoods)}</div><details class="eg-more-moods"><summary>Ver más emociones</summary><div class="gym-moods">${moodLinks(Object.keys(EMOTIONS).filter(id => !featuredMoods.includes(id)))}</div></details></div>`}`;
 }
 function zen() {
   const sub = location.hash.split('/')[1];
@@ -1193,9 +1196,10 @@ function launchGame(id) {
     if (ok && state === rankState) return Account.startRankGame(state.owner, id, suggested ? mood : null);
     return null;
   }).catch(() => null);
-  const st = document.createElement('div'); st.className = 'stage';
+  const st = document.createElement('div'); st.className = g.art ? 'stage has-emotion-stage' : 'stage';
   st.innerHTML = `<div class="stage-top"><span style="font-size:26px">${g.icon}</span><h2>${g.name}</h2><div class="meta"><span id="g-meta"></span>
     <button class="chip" type="button" data-sound-toggle data-sound-icon aria-label="Sonido de la app" aria-pressed="${Sound.on}">♪</button><button class="btn sm ghost" id="g-close">Terminar ✕</button></div></div><div class="stage-body" id="g-body"></div>`;
+  const trigger = document.activeElement;
   document.body.appendChild(st); document.body.style.overflow = 'hidden';
   const meta = txt => ($('#g-meta', st).textContent = txt);
   const body = $('#g-body', st);
@@ -1219,6 +1223,7 @@ function launchGame(id) {
     updatePlayTime();
     progressEvents.abort();
     cleanup(); st.remove(); document.body.style.overflow = ''; activeGame = null;
+    if (g.art && trigger?.isConnected) trigger.focus({ preventScroll: true });
     const sec = Math.round((Date.now() - t0) / 1000);
     if (appReady && sec >= 20) {
       store.d.zen.push({ts:Date.now(),game:id,sec});

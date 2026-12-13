@@ -6,14 +6,6 @@
   const glyph = shape => '<i class="eg-glyph eg-' + shape + '" aria-hidden="true"></i>';
   const grid = (cells, columns, label) =>
     '<div class="eg-grid" role="group" aria-label="' + label + '" style="--columns:' + columns + '">' + cells.join('') + '</div>';
-  const shuffle = items => {
-    const copy = [...items];
-    for (let i = copy.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [copy[i], copy[j]] = [copy[j], copy[i]];
-    }
-    return copy;
-  };
   const range = size => [...Array(size).keys()];
   const shapes = ['round', 'diamond', 'square', 'star', 'drop'];
   const shapeNames = ['círculo', 'rombo', 'cuadrado', 'estrella', 'gota'];
@@ -23,23 +15,33 @@
     '<div class="eg-art eg-art-' + art + '">' + range(parts).map(i => '<i style="--index:' + i + '"></i>').join('') + '</div>';
 
   const senses = [
-    ['Vista', 'Encuentra cinco cosas que puedas ver. Pulsa una vez al reconocer cada una.'],
-    ['Tacto', 'Encuentra cuatro sensaciones de contacto, como la ropa o el apoyo de los pies.'],
-    ['Oído', 'Escucha tres sonidos. Puedes contar el silencio si tu entorno está tranquilo.'],
-    ['Olfato', 'Busca dos aromas. También puedes recordar un olor familiar.'],
-    ['Gusto', 'Nota un sabor o recuerda uno que te guste.'],
+    ['Vista', 'cinco colores a tu alrededor', 'cinco formas en objetos cercanos', 'cinco detalles que normalmente pasarías por alto'],
+    ['Tacto', 'cuatro texturas a tu alcance', 'cuatro puntos de apoyo de tu cuerpo', 'cuatro sensaciones de presión o temperatura'],
+    ['Oído', 'tres sonidos distintos', 'tres sonidos, de los más cercanos a los más lejanos', 'tres sonidos suaves o momentos de silencio'],
+    ['Olfato', 'dos aromas familiares', 'dos aromas que asocies con un lugar tranquilo', 'dos aromas de alimentos o bebidas'],
+    ['Gusto', 'un sabor que notes en este momento', 'un sabor de una bebida que te guste', 'un sabor que te recuerde a un lugar'],
   ];
   const bearings = ['norte', 'noreste', 'este', 'sureste', 'sur', 'suroeste', 'oeste', 'noroeste'];
   const thoughtSets = [
     [['El tamaño que decido asumir', 0], ['Que el precio vuelva a mi entrada', 1], ['Dejar la pantalla un momento', 0]],
     [['La reacción del mercado a una noticia', 1], ['Esperar una configuración de mi plan', 0], ['El resultado de la operación anterior', 1]],
     [['Registrar lo que hice y por qué', 0], ['La ganancia que publicó otro trader', 1], ['Cerrar la sesión al llegar a mi límite', 0]],
+    [['Desactivar las alertas por un rato', 0], ['La velocidad con la que se mueve el precio', 1], ['Leer mi plan antes de volver al gráfico', 0]],
+    [['Que aparezca otra señal antes del cierre', 1], ['Elegir qué mercados observar hoy', 0], ['El resultado que obtuvo otra persona', 1]],
+    [['Programar una pausa antes de la próxima sesión', 0], ['El dato que publicará el banco central', 1], ['Anotar lo que sentí en esa operación', 0]],
+    [['Que el mercado respete un nivel exacto', 1], ['Revisar si seguí mi regla de entrada', 0], ['El tamaño de la siguiente vela', 1]],
+    [['Cerrar el gráfico mientras reviso mi diario', 0], ['La hora en que aparecerá la próxima oportunidad', 1], ['Decidir cuánto tiempo voy a operar hoy', 0]],
   ];
-  const mazes = [
-    [1, 3, 6, 8, 11, 14, 17],
-    [2, 4, 7, 8, 12, 16, 18],
-    [3, 6, 7, 11, 12, 17, 20],
-  ];
+  function maze(round, daily) {
+    const first = (daily.index + round) % 2 ? 1 : 5;
+    const other = first === 1 ? 5 : 1;
+    const route = [0, first];
+    for (const step of daily.shuffle([first, first, first, other, other, other, other])) {
+      route.push(route.at(-1) + step);
+    }
+    const pool = range(25).filter(i => i !== other && !route.includes(i));
+    return [other, ...daily.shuffle(pool).slice(0, round + 7)];
+  }
 
   const catalog = {
     ancla: {
@@ -47,11 +49,14 @@
       for: ['ansiedad', 'estres', 'miedo'], time: '2–4 min', rounds: 5,
       desc: 'Descubre detalles de tu entorno con un recorrido de cinco sentidos.',
       science: 'Una pausa de observación para volver al presente.',
-      create(round) {
+      create(round, daily) {
         let seen = 0;
         const goal = 5 - round;
+        const [sense, ...prompts] = senses[round];
+        const detail = prompts[daily.index % prompts.length];
+        const hint = round >= 3 ? ' Puedes recurrir a un recuerdo.' : '';
         return {
-          title: senses[round][0], prompt: senses[round][1],
+          title: sense, prompt: 'Identifica ' + detail + '.' + hint,
           view: () => '<div class="eg-sense-orb" style="--fraction:' + (seen / goal * 100) + '%"><strong>' + seen + ' / ' + goal + '</strong></div>' +
             button('Encontré uno', 'notice', '', 'class="eg-primary"'),
           action() {
@@ -66,9 +71,10 @@
       for: ['dispersion', 'ansiedad', 'enfoque'], time: '1–3 min', rounds: 4,
       desc: 'Conecta estrellas numeradas y enciende una figura nueva en cada ronda.',
       science: 'Sigue una secuencia a tu propio ritmo.',
-      create(round) {
+      create(round, daily) {
         let next = 0;
-        const stars = shuffle(range(16)).slice(0, round + 4);
+        const first = (daily.index + round * 3) % 16;
+        const stars = [first, ...daily.shuffle(range(16).filter(i => i !== first)).slice(0, round + 3)];
         const point = i => [12.5 + i % 4 * 25, 12.5 + Math.floor(i / 4) * 25];
         return {
           title: 'Une las estrellas', prompt: 'Toca del 1 al ' + stars.length + ' en orden para dibujar la constelación.',
@@ -99,8 +105,8 @@
       for: ['dispersion', 'enfoque', 'aburrimiento'], time: '1–3 min', rounds: 4,
       desc: 'Memoriza una secuencia de formas y reconstruye su orden.',
       science: 'Un cambio de foco con un reto de memoria breve.',
-      create(round) {
-        const sequence = range(round + 3).map(() => Math.floor(Math.random() * shapes.length));
+      create(round, daily) {
+        const sequence = [(daily.index + round) % shapes.length, ...range(round + 2).map(() => daily.int(shapes.length))];
         let showing = true;
         let answer = [];
         return {
@@ -129,20 +135,23 @@
       for: ['frustracion', 'ira', 'duda'], time: '1–3 min', rounds: 4,
       desc: 'Elige piedras de distintos pesos para nivelar una balanza.',
       science: 'Un rompecabezas de ensayo y ajuste sin límite de intentos.',
-      create(round) {
-        const [target, stones] = [
-          [7, [1, 2, 4, 5]], [11, [2, 3, 4, 5, 7]], [14, [2, 3, 5, 6, 8, 9]], [21, [2, 4, 5, 7, 9, 11]],
-        ][round];
+      create(round, daily) {
+        const count = round < 2 ? 2 : 3;
+        const weights = daily.shuffle(range(10 + round).map(i => i + 1)).slice(0, Math.min(6, round + 4));
+        // Multiplica primero para que el objetivo tenga un residuo distinto cada día.
+        const stones = weights.map((weight, i) => weight * 3 + (i === 0 ? daily.index % 3 : 0));
+        const target = stones.slice(0, count).reduce((sum, weight) => sum + weight, 0);
+        const board = daily.shuffle(stones);
         const selected = new Set();
-        const total = () => [...selected].reduce((sum, i) => sum + stones[i], 0);
+        const total = () => [...selected].reduce((sum, i) => sum + board[i], 0);
         const tilt = () => Math.max(-13, Math.min(13, total() - target));
         let previousTilt = tilt();
         return {
           title: 'Nivela la balanza', prompt: 'Selecciona piedras hasta igualar el peso objetivo. Toca otra vez para retirar una.',
           view: () => '<div class="eg-scale" role="img" aria-label="Objetivo ' + target + ', peso seleccionado ' + total() + '"><div style="--tilt:' +
             tilt() + 'deg;--from:' + previousTilt + 'deg"><span>' + target + '</span><span>' + total() +
-            '</span></div><i></i></div>' + grid(stones.map((weight, i) => button(weight, 'stone', i,
-              pressed(selected.has(i)) + ' aria-label="Piedra de peso ' + weight + '"')), stones.length, 'Piedras'),
+            '</span></div><i></i></div>' + grid(board.map((weight, i) => button(weight, 'stone', i,
+              pressed(selected.has(i)) + ' aria-label="Piedra de peso ' + weight + '"')), board.length, 'Piedras'),
           action(_, i) {
             previousTilt = tilt();
             if (selected.has(i)) selected.delete(i);
@@ -159,8 +168,9 @@
       for: ['calma', 'enfoque', 'cansancio'], time: '1–3 min', rounds: 4,
       desc: 'Completa el reflejo de un patrón hecho de teselas.',
       science: 'Practica la observación con un tablero de simetría.',
-      create(round) {
-        const source = new Set(shuffle(range(12)).slice(0, round + 4));
+      create(round, daily) {
+        const corner = (daily.index + round) % 2 ? [0] : [];
+        const source = new Set([...corner, ...daily.shuffle(range(11).map(i => i + 1)).slice(0, round + 4 - corner.length)]);
         const on = new Set();
         const mirrored = i => Math.floor(i / 3) * 3 + 2 - i % 3;
         return {
@@ -188,10 +198,10 @@
       for: ['aburrimiento', 'dispersion', 'cansancio'], time: '1–2 min', rounds: 5,
       desc: 'Encuentra la figura distinta entre piezas cada vez más parecidas.',
       science: 'Dedica unos minutos a detectar un detalle a la vez.',
-      create(round) {
+      create(round, daily) {
         const width = round < 2 ? 3 : 4;
-        const odd = Math.floor(Math.random() * width * width);
-        const common = round % shapes.length;
+        const odd = (daily.index + round * 11) % (width * width);
+        const common = daily.int(shapes.length);
         return {
           title: 'Encuentra la figura distinta', prompt: 'Una pieza tiene una forma diferente. Explora el tablero a tu ritmo.',
           view: () => grid(range(width * width).map(i => {
@@ -208,8 +218,8 @@
       for: ['ira', 'frustracion', 'fomo', 'euforia', 'miedo'], time: '2–3 min', rounds: 3,
       desc: 'Clasifica lo que puedes decidir y lo que depende del mercado.',
       science: 'Pon la atención en decisiones que sí están en tus manos.',
-      create(round) {
-        const thoughts = shuffle(thoughtSets[round]);
+      create(round, daily) {
+        const thoughts = daily.shuffle(thoughtSets[(daily.index * 3 + round) % thoughtSets.length]);
         let position = 0;
         return {
           title: '¿Depende de ti?', prompt: 'Lee cada tarjeta y elige dónde la colocarías.',
@@ -231,11 +241,12 @@
       for: ['fomo', 'euforia', 'ansiedad'], time: '1–3 min', rounds: 4,
       desc: 'Gira el haz de un faro hasta orientar a tres barcos por ronda.',
       science: 'Practica orientar la atención hacia un objetivo concreto.',
-      create() {
+      create(round, daily) {
         let rotation = 0;
         let previousRotation = 0;
         let boat = 0;
-        const targets = shuffle(range(7).map(i => i + 1)).slice(0, 3);
+        const first = 1 + (daily.index + round) % 7;
+        const targets = [first, ...daily.shuffle(range(8).filter(i => i !== first)).slice(0, 2)];
         const bearing = () => bearings[((rotation % 8) + 8) % 8];
         return {
           title: 'Orienta el haz', prompt: 'Gira el faro y envía una señal cuando el haz apunte al barco.',
@@ -264,8 +275,8 @@
       for: ['estres', 'frustracion', 'calma'], time: '2–4 min', rounds: 3,
       desc: 'Guía una gota por un laberinto de rocas hasta llegar a la laguna.',
       science: 'Resuelve el recorrido paso a paso y vuelve atrás cuando quieras.',
-      create(round) {
-        const rocks = mazes[round];
+      create(round, daily) {
+        const rocks = maze(round, daily);
         let position = 0;
         const visited = new Set([0]);
         return {
@@ -291,9 +302,9 @@
       for: ['duda', 'calma', 'enfoque', 'confianza'], time: '2–4 min', rounds: 4,
       desc: 'Enciende un edificio siguiendo las pistas de filas y columnas.',
       science: 'Trabaja con pistas claras y comprueba cada paso.',
-      create(round) {
+      create(round, daily) {
         const n = round < 2 ? 3 : 4;
-        const solution = new Set(shuffle(range(n * n)).slice(0, round + n));
+        const solution = new Set(daily.shuffle(range(n * n)).slice(0, round + n + daily.index % 3));
         const lights = new Set();
         const count = (cells, i, row) => [...cells].filter(cell => (row ? Math.floor(cell / n) : cell % n) === i).length;
         const clue = (i, row) => {
@@ -323,7 +334,8 @@
     },
   };
 
-  function play(game, body) {
+  function play(id, game, body) {
+    const day = DailyLevels.today();
     body.classList.add('has-emotion-game');
     body.style.setProperty('--eg-accent', game.color);
     body.style.setProperty('--eg-surface', game.surface);
@@ -344,7 +356,7 @@
       const completed = round + Number(finished);
       const complete = completed === game.rounds;
       if (complete) roundLabel.textContent = 'Sesión completa';
-      else roundLabel.textContent = 'Ronda ' + (round + 1) + ' de ' + game.rounds;
+      else roundLabel.textContent = day.label + ' · Ronda ' + (round + 1) + ' de ' + game.rounds;
       score.textContent = (completed * 100) + ' pts de partida';
       progress.value = completed;
       scene.classList.toggle('is-complete', finished);
@@ -356,7 +368,7 @@
     }
 
     function begin() {
-      current = game.create(round);
+      current = game.create(round, DailyLevels.round(day, id, round));
       finished = false;
       note.textContent = '';
       render(true);
@@ -386,7 +398,7 @@
   }
 
   Object.entries(catalog).forEach(([id, game]) => {
-    game.start = body => play(game, body);
+    game.start = body => play(id, game, body);
     GAMES[id] = game;
   });
 })();
